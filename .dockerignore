@@ -1,0 +1,41 @@
+# Version control and virtual environments
+.git/
+.github/
+.venv/
+venv/
+ENV/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Confidential client files and raw/derived data
+*.pdf
+*.zip
+*.csv
+*.parquet
+*.duckdb
+*.duckdb.wal
+*.db
+*.sqlite
+data/raw/*
+!data/raw/.gitkeep
+data/clean/*
+!data/clean/.gitkeep
+data/quarantine/*
+!data/quarantine/.gitkeep
+data/warehouse/*
+!data/warehouse/.gitkeep
+
+# Local docs, notebooks, tests, and logs not needed in runtime image
+docs/
+notebooks/
+reports/
+tests/
+logs/
+*.log
+.env
+.env.*

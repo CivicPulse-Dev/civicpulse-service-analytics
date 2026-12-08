@@ -1,0 +1,13 @@
+# Normalize line endings across Windows, macOS, Linux, and Docker
+* text=auto eol=lf
+Makefile text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sql text eol=lf
+*.txt text eol=lf
+*.csv text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+.gitignore text eol=lf
