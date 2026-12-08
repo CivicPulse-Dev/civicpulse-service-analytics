@@ -94,7 +94,7 @@ git status
 | Confidential exclusion check (`git check-ignore`) | **PASS** | BRD PDF, report-formats PDF, dockets `.zip`, `.venv/`, `.csv`, and `.duckdb` all matched `.gitignore` rules |
 | `make pipeline` | **NOT TESTED** | `make` binary not installed on Windows |
 | `docker build -t civicpulse:dev .` / `docker run --rm civicpulse:dev` | **NOT TESTED** | `com.docker.service` stopped; `docker info` failed on `npipe:////./pipe/dockerDesktopLinuxEngine` (`exit 1`) |
-| GitHub remote & GitHub Actions CI | **NOT TESTED** | No Git remote configured yet (`git remote -v` empty) |
+| GitHub remote & GitHub Actions CI | **PUSHED / CI PENDING** | `origin` pushed (`main` & `task/week1-project-setup`); PR #1 opened; Actions check run results pending confirmation on GitHub |
 
 ---
 
@@ -102,7 +102,7 @@ git status
 
 | Criterion | Status | Notes |
 | --- | --- | --- |
-| GitHub repository opens in browser with `README.md` and `requirements.txt` | **PENDING MANUAL PUSH** | Files exist locally on `task/week1-project-setup`; remote repository creation & PR merge required |
+| GitHub repository opens in browser with `README.md` and `requirements.txt` | **PR OPEN (#1)** | Repo published at `https://github.com/imtherealsd/civicpulse-service-analytics`; merge PR #1 into `main` after teammate review so `README.md` and `requirements.txt` display on `main` |
 | `python --version` in project environment reports Python 3.11+ | **PASS** | `Python 3.11.15` verified in `.venv` |
 | One-command pipeline stub prints status and exits without error | **PASS** | `python -m pipeline` exits `0` |
 | Lightweight `Dockerfile` using Python 3.11+ included | **PASS (file created) / NOT TESTED (daemon off)** | `Dockerfile` uses `python:3.11-slim` and non-root `civicpulse` user; local build not tested while Docker daemon is stopped |
@@ -146,18 +146,21 @@ See [WAREHOUSE_DESIGN.md](WAREHOUSE_DESIGN.md) and [DATA_QUALITY_RULES.md](DATA_
 
 ## 14. GitHub Publication Status
 
-- **Local Git repository:** Initialized (`main` seed commit `6d46627`; Week 1 work on `task/week1-project-setup`).
-- **Remote GitHub repository:** **NOT PUBLISHED** (`git remote -v` is empty; no code has been pushed).
+- **Public GitHub repository:** **PUBLISHED** at `https://github.com/imtherealsd/civicpulse-service-analytics` (`origin` configured).
+- **Branches pushed:** `main` (seed commit `6d46627`) and `task/week1-project-setup`.
+- **Pull Request:** [#1](https://github.com/imtherealsd/civicpulse-service-analytics/pull/1) (`task/week1-project-setup` → `main`) is open for CI verification and teammate review.
+- **Note on `main` visibility:** Until PR #1 is reviewed and merged into `main`, `README.md` and `requirements.txt` reside on `task/week1-project-setup` (and in PR #1).
 
 ---
 
 ## 15. Required Manual Actions
 
 1. Start Docker Desktop and run `docker build -t civicpulse:dev .` and `docker run --rm civicpulse:dev` to complete container verification.
-2. Create public GitHub repo `civicpulse-service-analytics`, add teammates, configure branch protection on `main`, push `main` and `task/week1-project-setup`, open a PR, and obtain >= 1 teammate review before merging.
-3. Post the copy-ready questions from [CLIENT_QUESTIONS.md](CLIENT_QUESTIONS.md) in the LogicVeda Team Workspace immediately.
-4. Confirm the 4-member role split ([TEAM_WORKFLOW.md](TEAM_WORKFLOW.md)) and submit the preliminary design (`WAREHOUSE_DESIGN.md`, `DATA_QUALITY_RULES.md`) for mentor/client sign-off by 11 December 2026.
-5. Submit repository URL and PR/task evidence link in LogicVeda only after GitHub publication and verification pass.
+2. On GitHub (`https://github.com/imtherealsd/civicpulse-service-analytics`), add your 3 teammates under **Settings → Collaborators** and enable **Branch protection** on `main` (require PR + >= 1 approval + `verify` status check).
+3. Confirm GitHub Actions CI (`CivicPulse CI / verify`) passes on [PR #1](https://github.com/imtherealsd/civicpulse-service-analytics/pull/1), obtain at least one teammate review, and merge PR #1 into `main` so `README.md` and `requirements.txt` appear on the default branch.
+4. Post the copy-ready questions from [CLIENT_QUESTIONS.md](CLIENT_QUESTIONS.md) in the LogicVeda Team Workspace immediately.
+5. Confirm the 4-member role split ([TEAM_WORKFLOW.md](TEAM_WORKFLOW.md)) and submit the preliminary design (`WAREHOUSE_DESIGN.md`, `DATA_QUALITY_RULES.md`) for mentor/client sign-off by 11 December 2026.
+6. Submit repository URL and PR #1 link in LogicVeda only after PR #1 merges cleanly and CI/Docker verification succeed.
 
 ---
 
