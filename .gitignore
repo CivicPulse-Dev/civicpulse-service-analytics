@@ -1,0 +1,57 @@
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Python caches and build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment variables and secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Confidential client source documents and archives (must never be committed)
+VidarbhaUrja-BRD-v1.0.pdf
+VUVL_report_formats.pdf
+VUVL_dockets_*.zip
+*.zip
+
+# Data directories (keep structure markers only)
+data/raw/*
+!data/raw/.gitkeep
+data/clean/*
+!data/clean/.gitkeep
+data/quarantine/*
+!data/quarantine/.gitkeep
+data/warehouse/*
+!data/warehouse/.gitkeep
+
+# Data and database artifacts (allow synthetic non-PII test fixtures only)
+*.csv
+!tests/fixtures/*.csv
+*.parquet
+*.duckdb
+*.duckdb.wal
+*.db
+*.sqlite
+
+# Logs and runtime outputs
+logs/
+*.log
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
