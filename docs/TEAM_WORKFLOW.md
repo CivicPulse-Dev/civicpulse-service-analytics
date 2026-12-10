@@ -14,9 +14,9 @@ The active CivicPulse team consists of **3 contributors** covering all **5 funct
 
 ## 2. Git & GitHub Collaboration Rules (BRD Annexure A.4)
 
-- Canonical organization repository: `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (currently private during setup; public visibility required before final LogicVeda evaluation unless client/mentor specifies otherwise).
+- Canonical organization repository: `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (**Public** repository; `main` branch protected).
 - Every contributor works from **their own GitHub account** so commits reflect genuine individual authorship.
-- Protect `main` (require pull request + at least 1 independent teammate review + passing CI). **No direct commits to `main`.** *(Note: on GitHub Free for organizations, GitHub-enforced branch protection on private repositories is restricted; enforce this workflow by team discipline until/unless visibility is made public.)*
+- Protect `main` (active classic branch protection rule: require pull request + `1` required approval + `verify` CI check; force pushes and branch deletions blocked). **No direct commits to `main`.**
 - Use short-lived task branches:
   - `task/week1-project-setup`
   - `task/data-ingestion`

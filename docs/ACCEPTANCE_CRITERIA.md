@@ -19,7 +19,7 @@ Statuses used: `PASS`, `FAIL`, `NOT TESTED`, `BLOCKED`, `NOT IMPLEMENTED`.
 
 | Criterion | Verification | Status |
 | --- | --- | --- |
-| Public GitHub repository opens in browser with `README.md` and `requirements.txt` | Migrated to `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (currently **private**). PR `#3` added `README.md` to `main` (`5291c1b`); refreshed Week 1 PR `#2` (`task/week1-project-setup` → `main`) is open with green CI and awaiting independent teammate review/merge so full project files & `requirements.txt` appear on `main`. | `BLOCKED` (private repo + PR `#2` awaiting teammate review/merge into `main`) |
+| Public GitHub repository opens in browser with `README.md` and `requirements.txt` | `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` is **Public** (`200 OK` unauthenticated). PR `#2` (`task/week1-project-setup` → `main`) approved by `@Gkulatheja` and merged (`2b7fa11`); `README.md` and `requirements.txt` are visible on `main`, and `main` branch protection (`1` approval + `verify`) is active. | `PASS` |
 | `python --version` in project environment reports Python 3.11+ | `.venv\Scripts\python.exe --version` -> `Python 3.11.15`; Docker `civicpulse:dev` -> `Python 3.11.18` | `PASS` |
 | One-command pipeline stub prints status and exits without error | `python -m pipeline` -> `exit 0` locally and inside `civicpulse:dev`; `pytest` `7 passed` | `PASS` |
 | Lightweight `Dockerfile` using Python 3.11+ included | `Dockerfile` (`python:3.11-slim`, non-root `civicpulse` user) built (`exit 0`) and executed (`exit 0`) | `PASS` |
