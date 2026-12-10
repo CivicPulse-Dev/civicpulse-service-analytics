@@ -15,6 +15,19 @@ CivicPulse is a service analytics platform designed to turn electricity complain
 
 This repository currently contains the **Week 1 foundation**: Python 3.11+ environment specification, reproducible pinned dependencies, Docker configuration, CI workflow, one-command pipeline initialization stub, automated Week 1 tests, and requirements/design/governance documentation. Full ingestion, validation, warehouse transformations, centralized metrics, and the dashboard are scheduled for Weeks 2–4.
 
+## Team & Role Split
+
+Agreed during the team call on **10 December 2026** (confirmed via PR `#3` commit `91f22de` / merge `5291c1b`):
+
+| Role | Responsibility & Target Modules | Team Member | Status |
+| :--- | :--- | :--- | :--- |
+| **Loader** | Data ingestion, PII removal & deduplication (`pipeline/ingest.py` — planned Week 2) | **G Kula Theja** (`@Gkulatheja`) | Confirmed |
+| **Checks** | Validation rules, quarantine logs & tests (`pipeline/validate.py`, `tests/`) | **G Kula Theja** (`@Gkulatheja`) | Confirmed |
+| **Warehouse** | DuckDB SQL tables & feeder fault grouping (`sql/`, planned `pipeline/feeder_events.py` + Week 1 Infra) | **Shailendra Dande** (`@imtherealsd`) | Confirmed |
+| **Measures** | Single-source metric & SLA formulas (`metrics/`, planned `metrics/definitions.py`) | **Shailendra Dande** (`@imtherealsd`) | Confirmed |
+| **Dashboard** | Live Streamlit operations dashboard (`dashboard/`, planned `dashboard/app.py`) | **Sulav Singh Thakuri** (`@sulavthakuri43`) | Confirmed |
+| **Report** | Automated SoP statements & Management Findings Report (`reports/`, `docs/`, planned `pipeline/reports.py`) | **Sulav Singh Thakuri** (`@sulavthakuri43`) *(or 4th member, per PR `#3`)* | Confirmed |
+
 ## Technology Stack (Phase 1)
 
 - **Language:** Python 3.11+
@@ -142,9 +155,9 @@ No raw client files, PDFs, credentials, or derived databases are copied into the
 | Document ID | Formal Document | Current Week 1 Draft Basis | Status |
 | --- | --- | --- | --- |
 | `CP-P1-SDD-001` | System Design Document | `docs/ARCHITECTURE.md`, `docs/WAREHOUSE_DESIGN.md`, `docs/DATA_QUALITY_RULES.md` | Pending formal deliverable |
-| `CP-P1-RRM-001` | Roles and Responsibility Matrix | `docs/TEAM_WORKFLOW.md` | Awaiting 3-member final sign-off |
+| `CP-P1-RRM-001` | Roles and Responsibility Matrix | `docs/TEAM_WORKFLOW.md` | Confirmed via PR `#3` (10 Dec 2026) |
 | `CP-P1-CCR-001` | Client Clarification Register | `docs/CLIENT_QUESTIONS.md` | Pending client submission |
 | `CP-P1-IVR-001` | Infrastructure Verification Report | `docs/WEEK_01_VERIFICATION.md` | Week 1 technical checks updated (10 Dec 2026) |
 | `CP-P1-MOM-001` | Minutes of Meeting | *Not yet created* | Pending actual team/client meetings |
-| `CP-P1-DLG-001` | Decision Log | `docs/CLIENT_DECISIONS.md` | Active (migration recorded; client replies pending) |
+| `CP-P1-DLG-001` | Decision Log | `docs/CLIENT_DECISIONS.md` | Active (migration & team split recorded; client replies pending) |
 | `CP-P1-WPR-001` | Weekly Progress Report | *Separate deliverable* | Pending Week 1 closure |

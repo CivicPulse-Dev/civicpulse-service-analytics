@@ -1,7 +1,7 @@
 # Week 1 Verification Report — CivicPulse (Release v1.0.0)
 
 **Date:** 10 December 2026 (Week 1, Day 6; Week 1 deadline: 11 December 2026)  
-**Branch:** `task/week1-project-setup` (branched from `main` seed commit `6d46627`; migrated from `legacy-origin` `b34d823`)  
+**Branch:** `task/week1-project-setup` (branched from `main` seed commit `6d46627`; migrated from `legacy-origin` `b34d823`; merged `origin/main` `5291c1b` from PR `#3`)  
 **Canonical Repository:** `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (`origin`; currently **private**)  
 **Final Verdict:** **`PASS WITH CONDITIONS`**
 
@@ -12,9 +12,9 @@
 The Week 1 engineering foundation for **CivicPulse Phase 1: Data Foundation and Service Analytics** has been established, verified in both the local Python `3.11.15` environment and the Docker container (`Python 3.11.18`), and migrated from the original personal setup repository (`imtherealsd/civicpulse-service-analytics`, kept as `legacy-origin`) to the team organization repository (`CivicPulse-Dev/civicpulse-service-analytics`, now `origin`) without modifying original client exports or executing premature Week 2–4 analytics.
 
 **Historical baseline (8 December 2026, `imtherealsd`):** Initial Week 1 pipeline stub, `pytest` suite (`7 passed`), CI workflow (`4` green `CivicPulse CI` runs), and PR `#1` were created on `imtherealsd/civicpulse-service-analytics`.  
-**Current status (10 December 2026, `CivicPulse-Dev`):** Canonical Git remote migration, safe cache cleanup, documentation synchronization (updated for `3` active contributors and planned `CP-P1-*` document suite), security/privacy audit, and full **Docker Desktop** runtime verification (`docker build`, `docker run --rm civicpulse:dev`, non-root `uid=999(civicpulse)`, zero client data in `15.05kB` context, and containerized `pytest` `7 passed`) all passed.
+**Current status (10 December 2026, `CivicPulse-Dev`):** Canonical Git remote migration, repository presentation updates (description, topics, labels, milestone), refreshed PR `#2` (`task/week1-project-setup` → `main` with `CivicPulse CI` green after superseding PR `#1`), integration of teammate PR `#3` (`5291c1b`, confirming the 10 Dec role split), safe cache cleanup, security/privacy audit, and full **Docker Desktop** runtime verification (`docker build`, `docker run --rm civicpulse:dev`, non-root `uid=999(civicpulse)`, zero client data in context, and containerized `pytest` `7 passed`) all passed.
 
-This verification remains **`PASS WITH CONDITIONS`** because: (a) **`make pipeline`** is `NOT TESTED` locally on Windows (GNU `make` is not installed); (b) **PR `#1` was not copied by GitHub Importer**, so a new PR (`task/week1-project-setup` → `main`), `CivicPulse CI` verification on `CivicPulse-Dev`, teammate review/merge, visibility check (currently private vs LogicVeda public repo rule), and branch-protection checks are required manually on GitHub; and (c) **teammate responsibility confirmation (G Kula Theja / Sulav Singh Thakuri), overdue Day 3 client questions (`Q1`–`Q13`), and Day 7 design approval** require manual team/client/mentor action.
+This verification remains **`PASS WITH CONDITIONS`** because: (a) **`make pipeline`** is `NOT TESTED` locally on Windows (GNU `make` is not installed); (b) **PR `#2` (`CivicPulse-Dev`) is awaiting independent teammate review/approval from `@Gkulatheja` / `@sulavthakuri43` before merging into `main`**, alongside repository visibility check (currently private vs LogicVeda public repo rule) and Free-plan private branch-protection constraints; and (c) **overdue Day 3 client questions (`Q1`–`Q13`) and Day 7 design approval** require manual team/client/mentor action.
 
 ---
 
@@ -106,7 +106,7 @@ git status
 | Confidential exclusion check (`git check-ignore`, `git log --stat`, secret scan) | **PASS** | BRD PDF, report-formats PDF, dockets `.zip`, `.venv/`, `.csv`, `.parquet`, `.duckdb`, `.env` matched `.gitignore`; `0` secret/mobile hits; `0` sensitive blobs in Git history |
 | `make pipeline` | **NOT TESTED** | `make` binary not installed on Windows (`Makefile` inspected; native Python command works) |
 | Historical baseline CI (`imtherealsd`, 8 Dec 2026) | **HISTORICAL PASS** | `4` green `CivicPulse CI` runs observed on `imtherealsd/civicpulse-service-analytics` PR `#1` before migration |
-| Canonical org repo & PR (`CivicPulse-Dev`, 10 Dec 2026) | **MIGRATED / PR & CI PENDING** | Remotes migrated (`origin` → `CivicPulse-Dev`, commit parity verified); PR `#1` was not imported and repo is private — recreate PR and verify CI manually on GitHub |
+| Canonical org repo & PR (`CivicPulse-Dev`, 10 Dec 2026) | **PR #2 OPEN / CI PASS** | Remotes migrated (`origin` → `CivicPulse-Dev`); PR `#1` cleanly superseded by PR `#2` (`CivicPulse CI` `push` & `pull_request` passing on `98d722c`; `origin/main` `5291c1b` from PR `#3` merged into branch; re-verifying after conflict-resolution merge) |
 
 ---
 
@@ -114,16 +114,16 @@ git status
 
 | Criterion | Status | Notes |
 | --- | --- | --- |
-| GitHub repository opens in browser with `README.md` and `requirements.txt` | **PR PENDING ON `CivicPulse-Dev`** | Canonical repo migrated to `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (currently private; historical PR `#1` existed on `legacy-origin`). Recreate and merge PR `task/week1-project-setup` → `main` so `README.md` and `requirements.txt` appear on `main`. |
+| GitHub repository opens in browser with `README.md` and `requirements.txt` | **PR #2 OPEN (`AWAITING REVIEW`)** | Canonical repo at `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (currently private). PR `#3` merged initial `README.md` (`5291c1b`); merge refreshed Week 1 PR `#2` (`task/week1-project-setup` → `main`) after teammate review so all Week 1 files & `requirements.txt` appear on `main`. |
 | `python --version` in project environment reports Python 3.11+ | **PASS** | `Python 3.11.15` verified in `.venv` (`Python 3.11.18` in Docker container) |
 | One-command pipeline stub prints status and exits without error | **PASS** | `python -m pipeline` exits `0` locally and inside `civicpulse:dev` |
 | Lightweight `Dockerfile` using Python 3.11+ included | **PASS** | `civicpulse:dev` built and executed cleanly as non-root `uid=999(civicpulse)` with `15.05kB` context and `7 passed` containerized tests |
 
 ---
 
-## 9. Proposed Team Role Allocation
+## 9. Confirmed Team Role Allocation
 
-See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md): updated for **3 active contributors** covering all 5 functional responsibilities — **Shailendra Dande** (Infrastructure + Data Warehouse + Analytical Measures, **confirmed**), and **G Kula Theja** / **Sulav Singh Thakuri** (remaining `Loader + Checks` and `Dashboard + Report` pairs, **awaiting team confirmation**).
+See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md) and PR `#3` (`91f22de` / `5291c1b`, 10 December 2026): **Shailendra Dande (`@imtherealsd`)** owns Infrastructure, Data Warehouse & Analytical Measures; **G Kula Theja (`@Gkulatheja`)** owns Data Loader & Data Checks; **Sulav Singh Thakuri (`@sulavthakuri43`)** owns Dashboard & Findings Report *(PR `#3` noted "or 4th member" on Report)*.
 
 ---
 
@@ -151,39 +151,43 @@ See [WAREHOUSE_DESIGN.md](WAREHOUSE_DESIGN.md) and [DATA_QUALITY_RULES.md](DATA_
 
 1. **Client clarifications overdue (`Q1`–`Q13`):** Blocks final urban/rural subdivision mapping (3 mixed subdivisions), `AG` consumer rules, August 2026 shift verification, duplicate/negative-duration rules, feeder-event "most closed" definition, and public dashboard/repo visibility policy.
 2. **Missing client files (`Q10`):** Planned shutdown list (blocks `R20`) and November 2026 export.
-3. **Teammate role split confirmation:** G Kula Theja and Sulav Singh Thakuri assignments between `Loader + Checks` and `Dashboard + Report` remain unconfirmed.
-4. **Canonical org PR, CI & visibility governance (`CivicPulse-Dev`):** PR `#1` was not copied during repository import, repository is currently private (`404` on unauthenticated GitHub API), and GitHub Free for organizations may restrict private-repo branch protection.
+3. **Teammate review & merge on PR `#2`:** PR `#2` awaits at least one independent approval from `@Gkulatheja` / `@sulavthakuri43` before merging into `main`.
+4. **Canonical org visibility & Free-plan governance (`CivicPulse-Dev`):** Repository is currently private (`404` on unauthenticated GitHub API), and GitHub Free for organizations restricts branch protection rulesets and multi-reviewer requests (`Request up to 1 reviewer`) on private repos.
 
 ---
 
 ## 14. GitHub Publication Status
 
 - **Canonical Organization Repository:** **MIGRATED (`origin`)** at `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (currently **private**; `legacy-origin` points to `https://github.com/imtherealsd/civicpulse-service-analytics` for read-only traceability).
-- **Branches Verified (`origin` & `legacy-origin` parity):** `main` (`6d46627`) and `task/week1-project-setup` (base `b34d823` plus Week 1 closure commit).
-- **Pull Request Status:** Historical PR [#1](https://github.com/imtherealsd/civicpulse-service-analytics/pull/1) remains on `legacy-origin` (`open`), whereas `CivicPulse-Dev` does not inherit PRs via GitHub Importer. Create the new Week 1 PR (`task/week1-project-setup` → `main`) directly in `CivicPulse-Dev/civicpulse-service-analytics`.
-- **Note on `main` visibility:** Until the Week 1 PR is reviewed and merged into `main`, `README.md` and `requirements.txt` reside on `task/week1-project-setup`.
+- **Branches Verified (`origin`):** `main` (`5291c1b`, via PR `#3` merging `docs/team-role-split`) and `task/week1-project-setup` (syncing `origin/main` cleanly onto `98d722c`).
+- **Pull Request Status:**
+  - `CivicPulse-Dev#1` **Closed** (superseded without teammate reviews to keep timeline clean).
+  - `CivicPulse-Dev#2` (`task/week1-project-setup` → `main`) **Open** (`CivicPulse CI` passing; `README.md` conflict resolved by merging `origin/main` `5291c1b`).
+  - `CivicPulse-Dev#3` (`docs/team-role-split` → `main`) **Merged** by `@Gkulatheja`.
+  - Historical PR [#1](https://github.com/imtherealsd/civicpulse-service-analytics/pull/1) remains on `legacy-origin`.
+- **Note on `main` visibility:** `main` currently displays PR `#3`'s `README.md`; merging PR `#2` brings `requirements.txt`, `Dockerfile`, pipeline stub, tests, and full docs onto `main`.
 
 ---
 
 ## 15. Required Manual Actions
 
-1. On GitHub (`https://github.com/CivicPulse-Dev/civicpulse-service-analytics`), confirm teammates **G Kula Theja** and **Sulav Singh Thakuri** have write access, verify Actions permissions, and confirm repository visibility (public vs. private policy with mentor/LogicVeda) + `main` branch protection availability.
-2. Open a fresh pull request on `CivicPulse-Dev/civicpulse-service-analytics` (`task/week1-project-setup` → `main`), verify `CivicPulse CI / verify` passes on the PR, obtain at least one teammate review, and merge into `main`.
-3. Update the repository URL inside the LogicVeda workspace to `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (once finalized) and confirm with mentor Chandan Mishra whether LogicVeda tracks organization-hosted commits automatically.
+1. On GitHub (`https://github.com/CivicPulse-Dev/civicpulse-service-analytics`), confirm repository visibility policy (public vs. private with mentor/LogicVeda) and verify the pending `@kyletian6-svg` org invite if unintended.
+2. Have `@Gkulatheja` or `@sulavthakuri43` review and approve [PR #2](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/pull/2), verify `CivicPulse CI / verify` passes after the merge commit, and merge PR `#2` into `main` using **Create a merge commit**.
+3. Update the repository URL inside the LogicVeda workspace to `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (plus PR `#2` link once reviewed/merged) and confirm with mentor Chandan Mishra whether LogicVeda tracks organization-hosted commits automatically.
 4. Post the copy-ready questions from [CLIENT_QUESTIONS.md](CLIENT_QUESTIONS.md) in the LogicVeda Team Workspace immediately.
-5. Confirm G Kula Theja and Sulav Singh Thakuri's module assignments ([TEAM_WORKFLOW.md](TEAM_WORKFLOW.md)) and submit the preliminary design (`WAREHOUSE_DESIGN.md`, `DATA_QUALITY_RULES.md`) for mentor/client sign-off by 11 December 2026.
+5. Submit the preliminary design (`WAREHOUSE_DESIGN.md`, `DATA_QUALITY_RULES.md`) for mentor/client sign-off by 11 December 2026.
 6. Monitor Team No. 17 (`pranavingole1425/CivicPulse-Phase-1-Data-Foundation-and-Service-Analytics`) for an official open PR and post the peer-review comments manually once a PR exists.
 
 ---
 
 ## 16. Recommended Next Steps
 
-1. Recreate the Week 1 PR on `CivicPulse-Dev/civicpulse-service-analytics`, verify `CivicPulse CI`, obtain teammate review, and merge cleanly to `main`.
-2. Confirm team split and log client replies in `docs/CLIENT_DECISIONS.md`, then obtain Day 7 design approval before starting Week 2 ingestion (`pipeline/ingest.py` & `pipeline/validate.py`).
+1. Confirm `CivicPulse CI` passes on PR `#2` after merging `origin/main`, obtain independent teammate approval from `@Gkulatheja` / `@sulavthakuri43`, and merge cleanly to `main`.
+2. Log client replies in `docs/CLIENT_DECISIONS.md` as they arrive, then obtain Day 7 design approval before starting Week 2 ingestion (`pipeline/ingest.py` & `pipeline/validate.py`).
 3. Confirm with user before optionally relocating the 3 ignored confidential root source files (`VidarbhaUrja-BRD-v1.0.pdf`, `VUVL_report_formats.pdf`, `VUVL_dockets_Nov25_Oct26.zip`) into a protected reference folder outside the repo root.
 
 ---
 
 ## 17. Final Verdict
 
-**`PASS WITH CONDITIONS`** — Local Python `3.11.15`, pinned requirements, pipeline stub, unit tests (`7 passed`), Docker runtime (`civicpulse:dev` non-root build/run/container `pytest` `7 passed`), security/privacy checks, repository migration to `CivicPulse-Dev` (`origin`), and updated 3-member engineering docs all pass. Recreating and merging the Week 1 PR on `CivicPulse-Dev`, resolving repo visibility/branch-protection governance, confirming the remaining two teammates' role split, and obtaining client/design approvals remain manual actions before full Week 1 closure.
+**`PASS WITH CONDITIONS`** — Local Python `3.11.15`, pinned requirements, pipeline stub, unit tests (`7 passed`), Docker runtime (`civicpulse:dev` non-root build/run/container `pytest` `7 passed`), security/privacy checks, repository migration to `CivicPulse-Dev` (`origin`), team role confirmation via PR `#3`, `README.md` conflict resolution against `main`, and refreshed PR `#2` all pass. Independent teammate approval & merge on PR `#2`, repo visibility governance, and client/design approvals remain manual actions before full Week 1 closure.

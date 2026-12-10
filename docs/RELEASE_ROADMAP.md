@@ -11,9 +11,9 @@
 - **Target completion:** 11 December 2026 (Day 7)
 - **Deliverables:**
   - Canonical organization repository migrated (`CivicPulse-Dev/civicpulse-service-analytics`), Python 3.11+ `.venv`, pinned `requirements.txt`, `Dockerfile`, `.dockerignore`, `Makefile`, CI workflow, and passing Week 1 tests (`python -m pipeline`, `pytest`, Docker build/run).
-  - Recreate Week 1 PR (`task/week1-project-setup` → `main`) in `CivicPulse-Dev/civicpulse-service-analytics` and obtain teammate review + green CI.
+  - Refreshed Week 1 PR `#2` (`task/week1-project-setup` → `main`) in `CivicPulse-Dev/civicpulse-service-analytics` open with green `CivicPulse CI`; awaiting independent teammate review and merge.
   - Client clarification questions sent to Prakash Deshmukh (**Day 3 milestone overdue as of 10 Dec — send immediately**).
-  - Team 3-member role split agreed across the 5 responsibilities (Shailendra Dande confirmed for Infrastructure, Warehouse & Measures; G Kula Theja & Sulav Singh Thakuri split awaiting confirmation).
+  - Team role split confirmed across all 5 responsibilities via `PR #3` (`5291c1b`, 10 Dec 2026): Shailendra Dande (Infra + Warehouse + Measures), G Kula Theja (Loader + Checks), Sulav Singh Thakuri (Dashboard + Report).
   - Preliminary design document (`WAREHOUSE_DESIGN.md`, `DATA_QUALITY_RULES.md`) reviewed and approved by Day 7.
   - Complete Cross-Team Code Review of **Team No. 17** once an official PR is opened.
 

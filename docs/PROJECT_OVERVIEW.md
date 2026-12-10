@@ -14,10 +14,10 @@
   - Shilpa Wankhede — Call Centre Manager (BRD p. 2)
   - Tushar Gawande — IT Manager (BRD p. 4)
 - **Mentor:** Chandan Mishra
-- **Active Team (3 Contributors across 5 Functional Responsibilities):**
-  - Shailendra Dande (Warehouse, Analytical Measures, and Infrastructure)
-  - G Kula Theja (Loader + Checks or Dashboard + Report — *awaiting team confirmation*)
-  - Sulav Singh Thakuri (Dashboard + Report or Loader + Checks — *awaiting team confirmation*)
+- **Active Team (3 Contributors across 5 Functional Responsibilities — Confirmed via PR `#3`, 10 Dec 2026):**
+  - Shailendra Dande (`@imtherealsd`) — Infrastructure, Data Warehouse, and Analytical Measures
+  - G Kula Theja (`@Gkulatheja`) — Data Loader and Data Checks & Validation
+  - Sulav Singh Thakuri (`@sulavthakuri43`) — Dashboard and Findings Report *(PR `#3` noted "or 4th member" on Report)*
 
 ## 2. Business Context
 

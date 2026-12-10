@@ -4,13 +4,13 @@
 
 The active CivicPulse team consists of **3 contributors** covering all **5 functional responsibilities**:
 
-| Team Member | Confirmed / Proposed Functional Responsibilities | Primary Modules & Deliverables | Allocation Status |
+| Team Member | Confirmed Functional Responsibilities | Primary Modules & Planned Targets | Allocation Status |
 | --- | --- | --- | --- |
-| **Shailendra Dande** | **Infrastructure + 3. Data Warehouse + 4. Analytical Measures** | GitHub/CI/Docker/pipeline stub, `sql/schema/`, `sql/transformations/`, `sql/views/`, `metrics/`, DuckDB star schema, daily table, feeder-fault clustering, SoP SQL views | **Confirmed** |
-| **G Kula Theja** | **Option A:** 1. Data Loader + 2. Data Checks & Validation **OR Option B:** 5. Dashboard & Findings Report | `pipeline/ingest.py`, `pipeline/validate.py`, Pandera, quarantine Parquet & DQ note **OR** `dashboard/`, `reports/` | **Awaiting confirmation** |
-| **Sulav Singh Thakuri** | Remaining responsibility pair (**Dashboard & Report** OR **Loader & Checks**) | Complementary pair to G Kula Theja's confirmed ownership | **Awaiting confirmation** |
+| **Shailendra Dande** (`@imtherealsd`) | **Infrastructure + 3. Data Warehouse + 4. Analytical Measures** | GitHub/CI/Docker/pipeline stub, `sql/schema/`, `sql/transformations/`, `sql/views/`, `metrics/`, DuckDB star schema, daily table, feeder-fault clustering (planned `pipeline/feeder_events.py`), single-source metrics (planned `metrics/definitions.py`) | **Confirmed (`PR #3`, 10 Dec 2026)** |
+| **G Kula Theja** (`@Gkulatheja`) | **1. Data Loader + 2. Data Checks & Validation** | `pipeline/ingest.py`, `pipeline/validate.py`, Pandera checks, quarantine Parquet, PII stripping, deduplication, and `tests/` | **Confirmed (`PR #3`, 10 Dec 2026)** |
+| **Sulav Singh Thakuri** (`@sulavthakuri43`) | **5. Dashboard & Findings Report** | `dashboard/` (planned `dashboard/app.py`), automated SoP statements & Management Findings Report (`reports/`, `docs/`, planned `pipeline/reports.py`; `PR #3` noted *"or 4th member"* on Report) | **Confirmed (`PR #3`, 10 Dec 2026)** |
 
-> *Governance note:* Neither G Kula Theja nor Sulav Singh Thakuri's exact pair assignment is assumed until confirmed by the team.
+> *Governance note:* Team role split was agreed on the 10 December 2026 team call and documented in `PR #3` (`91f22de` / `5291c1b`) by `@Gkulatheja`. Prospective Weeks 2–4 filenames shown above remain unimplemented until their scheduled weeks.
 
 ## 2. Git & GitHub Collaboration Rules (BRD Annexure A.4)
 
