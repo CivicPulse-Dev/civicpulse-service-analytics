@@ -20,10 +20,11 @@ htmlcov/
 *.pem
 *.key
 
-# Confidential client source documents and archives (must never be committed)
+# Confidential client files and raw/derived data (must never be committed)
 VidarbhaUrja-BRD-v1.0.pdf
 VUVL_report_formats.pdf
 VUVL_dockets_*.zip
+*.pdf
 *.zip
 
 # Data directories (keep structure markers only)
