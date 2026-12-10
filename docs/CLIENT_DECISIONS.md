@@ -34,3 +34,10 @@ Tracks confirmed client rules from authoritative documents and formal answers re
 | `Q11` | August 2026 ~5.5 hr timestamp shift | Await TG confirmation before `+05:30` rule | Pending submission | *Not yet answered* | **Pending** |
 | `Q12` | Canonical `NATURE`/`SUBDIVISION` maps & `AC-01` buckets | Proposed mapping in `DATA_QUALITY_RULES.md` | Pending submission | *Not yet answered* | **Pending** |
 | `Q13` | Public dashboard data disclosure permissions | Publish PII-free aggregates if authorized | Pending submission | *Not yet answered* | **Pending** |
+
+## 3. Governance & Engineering Decisions
+
+| Decision ID | Date | Topic | Recorded Decision / Constraints | Status |
+| --- | --- | --- | --- | --- |
+| `GD-01` | 2026-12-10 | Canonical organization repository migration | Canonical `origin` migrated from `https://github.com/imtherealsd/civicpulse-service-analytics` (`legacy-origin`) to `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` via GitHub Importer (commit history preserved; open PR #1, CI history, and branch protection not imported). Repository is currently **private**; confirm public visibility requirement and LogicVeda organization commit tracking before submission. | **Implemented (Remote Migrated; PR/Visibility Pending)** |
+| `GD-02` | 2026-12-10 | Active 3-member team role allocation | Team size updated from 4 to 3 active contributors covering all 5 functional responsibilities. **Shailendra Dande**: Infrastructure + Data Warehouse + Analytical Measures (confirmed). **G Kula Theja** & **Sulav Singh Thakuri**: remaining pairs (`Loader + Checks` and `Dashboard + Report`) **awaiting explicit confirmation**. | **Partially Confirmed** |

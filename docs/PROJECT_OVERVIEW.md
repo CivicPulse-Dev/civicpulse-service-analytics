@@ -4,7 +4,7 @@
 
 - **Product:** CivicPulse
 - **Official Title:** CivicPulse Phase 1: Data Foundation and Service Analytics
-- **Repository:** `civicpulse-service-analytics`
+- **Canonical Repository:** `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (`CivicPulse-Dev` organization; migrated 10 Dec 2026 from personal repo `imtherealsd/civicpulse-service-analytics`)
 - **Release:** `v1.0.0`
 - **Program:** LogicVeda Engineering Internship (Data Science and Analytics)
 - **Simulated Client:** Vidarbha Urja Vitaran Limited (VUVL), Nagpur
@@ -14,7 +14,10 @@
   - Shilpa Wankhede — Call Centre Manager (BRD p. 2)
   - Tushar Gawande — IT Manager (BRD p. 4)
 - **Mentor:** Chandan Mishra
-- **Team Size:** 4 members across 5 functional responsibilities
+- **Active Team (3 Contributors across 5 Functional Responsibilities):**
+  - Shailendra Dande (Warehouse, Analytical Measures, and Infrastructure)
+  - G Kula Theja (Loader + Checks or Dashboard + Report — *awaiting team confirmation*)
+  - Sulav Singh Thakuri (Dashboard + Report or Loader + Checks — *awaiting team confirmation*)
 
 ## 2. Business Context
 
@@ -61,4 +64,5 @@ Release 1.0 must answer this question accurately, transparently, and reproducibl
 | LogicVeda brief / Starter Kit / evaluation guide | Not in workspace | Requirements captured in project instructions; source docs absent |
 | Client planned shutdown list | **Missing / Blocked** | Promised by 28 Nov 2026 (BRD Section 14, p. 10) |
 | November 2026 monthly export | **Missing / Pending** | Expected 3 Dec 2026 (BRD Section 7.1 & 14) |
-| Confirmed client clarifications / team decisions | **None recorded yet** | Captured as open items in `CLIENT_QUESTIONS.md` & `CLIENT_DECISIONS.md` |
+| Confirmed client clarifications / team decisions | **Migration recorded; client replies pending** | Organization migration recorded in `CLIENT_DECISIONS.md`; client questions pending submission |
+| Formal documentation suite (`CP-P1-SDD-001` .. `CP-P1-WPR-001`) | **Planned / Inventory tracked** | Listed in `README.md`; formal deliverables scheduled separately |

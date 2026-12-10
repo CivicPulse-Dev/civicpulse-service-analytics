@@ -42,3 +42,11 @@ data/raw/ (read-only CSVs + targets, contains PII — NEVER committed)
 
 - **Dashboard latency (`R27`, `<= 2s`):** Pre-aggregating `agg_daily_docket_position` and `fct_feeder_events` inside DuckDB keeps Streamlit filter queries over 36,518+ rows sub-second without scanning raw CSVs per interaction.
 - **Public Deployment Privacy (Section 12):** Because the Streamlit app must be publicly accessible without sign-in while client data is confidential, deployment strategy must be confirmed with the mentor/client (`Q13` in `CLIENT_QUESTIONS.md`): deploy with aggregate/anonymized warehouse tables containing zero PII (`CONSUMER_NAME`, `CONTACT`), or obtain written client approval before publishing aggregate VUVL metrics.
+
+## 5. Governance & Repository Migration Decision (AD-01)
+
+- **Decision Date:** 10 December 2026
+- **Migration:** Canonical team remote migrated from `https://github.com/imtherealsd/civicpulse-service-analytics` (`legacy-origin`, retained read-only for traceability) to `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (`origin`), imported via GitHub Importer with 100% commit hash parity (`main` at `6d46627`, `task/week1-project-setup` at `b34d823`).
+- **Governance & Platform Constraints:**
+  - GitHub Importer preserves Git commits and branches (`main`, `task/week1-project-setup`) but does not import open pull requests (`PR #1` on `legacy-origin`), review threads, CI run history, or branch protection rules.
+  - `CivicPulse-Dev/civicpulse-service-analytics` is currently **private**. Visibility must not be changed without explicit authorization, yet LogicVeda evaluation guidelines specify a public repository URL and GitHub Free for organizations does not enforce branch protection rules on private repositories. Both visibility and LogicVeda organization contribution tracking require confirmation before final submission.

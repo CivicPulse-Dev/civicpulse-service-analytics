@@ -1,25 +1,22 @@
 # Team Collaboration Workflow, Role Allocation & Individual Evaluation Guide
 
-## 1. Proposed Team Role Allocation (PROPOSED — Unconfirmed)
+## 1. Team Role Allocation (3 Active Contributors Across 5 Functional Responsibilities)
 
-The project defines **5 functional responsibilities** across **4 team members**. Names and ownership remain **unassigned** until the team confirms the split in Week 1.
+The active CivicPulse team consists of **3 contributors** covering all **5 functional responsibilities**:
 
-### Recommended Allocation Option
-
-| Member Slot | Functional Responsibility | Primary Modules & Deliverables | Qualifying Code Focus (Weeks 1–4) |
+| Team Member | Confirmed / Proposed Functional Responsibilities | Primary Modules & Deliverables | Allocation Status |
 | --- | --- | --- | --- |
-| **Member 1 (Proposed Lead)** | **Week 1 Setup + 1. Data Loader** | Repo/CI/Docker, `pipeline/ingest.py`, run logging (`ops_pipeline_runs`), idempotent monthly loads, release packaging | CLI entrypoint, ingestion loader, file manifest hashing, ingestion unit tests |
-| **Member 2** | **2. Data Checks & Validation** | `pipeline/validate.py`, Pandera schemas, reason codes, quarantine Parquet, monthly DQ note (`R7`), PII leak tests | Schema validators, normalization maps, reconciliation assertions, DQ pytest suite |
-| **Member 3** | **3. Data Warehouse + 4. Analytical Measures** | `sql/schema/`, `sql/transformations/`, `sql/views/`, `metrics/`, DuckDB star schema, daily position table, feeder-fault clustering, SoP SQL views | SQL DDL/transformations, event-grouping logic, centralized Python/SQL metrics, measure accuracy tests |
-| **Member 4** | **5. Dashboard & Findings Report** | `dashboard/` (Streamlit app, filters, ranked table, trends, <= 2s optimization), `reports/` (findings report, <= 6 charts, 3 recommendations), public deployment | Streamlit app code, chart generators, query integration tests, UI/export helpers |
+| **Shailendra Dande** | **Infrastructure + 3. Data Warehouse + 4. Analytical Measures** | GitHub/CI/Docker/pipeline stub, `sql/schema/`, `sql/transformations/`, `sql/views/`, `metrics/`, DuckDB star schema, daily table, feeder-fault clustering, SoP SQL views | **Confirmed** |
+| **G Kula Theja** | **Option A:** 1. Data Loader + 2. Data Checks & Validation **OR Option B:** 5. Dashboard & Findings Report | `pipeline/ingest.py`, `pipeline/validate.py`, Pandera, quarantine Parquet & DQ note **OR** `dashboard/`, `reports/` | **Awaiting confirmation** |
+| **Sulav Singh Thakuri** | Remaining responsibility pair (**Dashboard & Report** OR **Loader & Checks**) | Complementary pair to G Kula Theja's confirmed ownership | **Awaiting confirmation** |
 
-*Alternative split (if preferred):* Member 1 takes **Data Loader + Data Checks**, Member 2 takes **Data Warehouse**, Member 3 takes **Analytical Measures**, and Member 4 takes **Dashboard & Report**.
+> *Governance note:* Neither G Kula Theja nor Sulav Singh Thakuri's exact pair assignment is assumed until confirmed by the team.
 
 ## 2. Git & GitHub Collaboration Rules (BRD Annexure A.4)
 
-- One public repository (`civicpulse-service-analytics`).
+- Canonical organization repository: `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (currently private during setup; public visibility required before final LogicVeda evaluation unless client/mentor specifies otherwise).
 - Every contributor works from **their own GitHub account** so commits reflect genuine individual authorship.
-- Protect `main` (require pull request + at least 1 teammate review + passing CI). **No direct commits to `main`.**
+- Protect `main` (require pull request + at least 1 independent teammate review + passing CI). **No direct commits to `main`.** *(Note: on GitHub Free for organizations, GitHub-enforced branch protection on private repositories is restricted; enforce this workflow by team discipline until/unless visibility is made public.)*
 - Use short-lived task branches:
   - `task/week1-project-setup`
   - `task/data-ingestion`
@@ -79,8 +76,8 @@ git status
 
 ## 4. Cross-Team Code Review Plan — Team No. 17 (Weeks 1–2)
 
-Each of the 4 members must review **Team No. 17** during Weeks 1–2:
-1. Open 1 actual pull request in Team No. 17's repository.
+Each of the **3 active team members** must review **Team No. 17** during Weeks 1–2:
+1. Open 1 actual pull request in Team No. 17's repository (`pranavingole1425/CivicPulse-Phase-1-Data-Foundation-and-Service-Analytics`).
 2. Read the changed code thoroughly (do not rubber-stamp).
 3. Leave at least **2 meaningful, constructive technical comments**.
 4. Record the PR link and genuine review findings below.
@@ -92,11 +89,12 @@ Each of the 4 members must review **Team No. 17** during Weeks 1–2:
 - [ ] Pipeline/tests run independently without requiring confidential client data.
 - [ ] Placeholder targets/modules do not claim unimplemented features succeed.
 
-### Team No. 17 Review Log (Not Started)
+### Team No. 17 Review Log (Blocked — No Open PR on Team 17 Repo Yet)
+
+*Preliminary read-only branch comparison review (`main...develop`, commit `18ada0ce`) was completed by Shailendra Dande with draft comments prepared; official PR posting remains blocked until Team No. 17 opens a pull request.*
 
 | Team Member | PR Link Reviewed | Date | Comments Left (>= 2) | Genuine Findings Summary | Status |
 | --- | --- | --- | --- | --- | --- |
-| Member 1 | *Pending repo link* | — | — | — | Not started |
-| Member 2 | *Pending repo link* | — | — | — | Not started |
-| Member 3 | *Pending repo link* | — | — | — | Not started |
-| Member 4 | *Pending repo link* | — | — | — | Not started |
+| Shailendra Dande | *Blocked (0 PRs on Team 17 repo)* | 2026-12-08 *(prelim)* | 0 posted (4 drafted) | Preliminary `main...develop` audit complete; awaiting Team 17 PR | Blocked (no PR) |
+| G Kula Theja | *Pending Team 17 PR* | — | — | — | Not started |
+| Sulav Singh Thakuri | *Pending Team 17 PR* | — | — | — | Not started |

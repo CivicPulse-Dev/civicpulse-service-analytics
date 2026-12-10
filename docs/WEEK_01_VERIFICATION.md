@@ -1,16 +1,20 @@
 # Week 1 Verification Report — CivicPulse (Release v1.0.0)
 
-**Date:** 8 December 2026 (Week 1, Day 4; Week 1 deadline: 11 December 2026)  
-**Branch:** `task/week1-project-setup` (branched from local `main` seed commit `6d46627`)  
+**Date:** 10 December 2026 (Week 1, Day 6; Week 1 deadline: 11 December 2026)  
+**Branch:** `task/week1-project-setup` (branched from `main` seed commit `6d46627`; migrated from `legacy-origin` `b34d823`)  
+**Canonical Repository:** `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (`origin`; currently **private**)  
 **Final Verdict:** **`PASS WITH CONDITIONS`**
 
 ---
 
 ## 1. Executive Summary
 
-The local Week 1 engineering foundation for **CivicPulse Phase 1: Data Foundation and Service Analytics** has been established inside `D:\Logic Veda Projects\Project_01` without modifying original client exports or executing premature Week 2–4 analytics. An isolated Python 3.11.15 virtual environment (`.venv`), pinned `requirements.txt`, one-command pipeline initialization stub (`python -m pipeline`), automated `pytest` verification suite (7 tests passing), `Dockerfile`, `.dockerignore`, `Makefile`, GitHub Actions workflow, PR template, and comprehensive requirements/design/client documentation have been created and locally verified.
+The Week 1 engineering foundation for **CivicPulse Phase 1: Data Foundation and Service Analytics** has been established, verified in both the local Python `3.11.15` environment and the Docker container (`Python 3.11.18`), and migrated from the original personal setup repository (`imtherealsd/civicpulse-service-analytics`, kept as `legacy-origin`) to the team organization repository (`CivicPulse-Dev/civicpulse-service-analytics`, now `origin`) without modifying original client exports or executing premature Week 2–4 analytics.
 
-This verification is **`PASS WITH CONDITIONS`** because local Python, pipeline stub, and unit test checks passed, while: (a) **Docker build/run** could not be executed (`NOT TESTED`) because the local Docker Desktop daemon (`com.docker.service`) is stopped; (b) **`make pipeline`** could not be tested locally (`NOT TESTED`) because GNU Make is not installed on Windows; (c) **GitHub publication and CI execution** remain unverified until you manually create the public repository, push branches, protect `main`, and open a PR; and (d) **team role confirmation, Day 3 client questions (overdue by 1 day), and Day 7 design approval** require manual team/client action.
+**Historical baseline (8 December 2026, `imtherealsd`):** Initial Week 1 pipeline stub, `pytest` suite (`7 passed`), CI workflow (`4` green `CivicPulse CI` runs), and PR `#1` were created on `imtherealsd/civicpulse-service-analytics`.  
+**Current status (10 December 2026, `CivicPulse-Dev`):** Canonical Git remote migration, safe cache cleanup, documentation synchronization (updated for `3` active contributors and planned `CP-P1-*` document suite), security/privacy audit, and full **Docker Desktop** runtime verification (`docker build`, `docker run --rm civicpulse:dev`, non-root `uid=999(civicpulse)`, zero client data in `15.05kB` context, and containerized `pytest` `7 passed`) all passed.
+
+This verification remains **`PASS WITH CONDITIONS`** because: (a) **`make pipeline`** is `NOT TESTED` locally on Windows (GNU `make` is not installed); (b) **PR `#1` was not copied by GitHub Importer**, so a new PR (`task/week1-project-setup` → `main`), `CivicPulse CI` verification on `CivicPulse-Dev`, teammate review/merge, visibility check (currently private vs LogicVeda public repo rule), and branch-protection checks are required manually on GitHub; and (c) **teammate responsibility confirmation (G Kula Theja / Sulav Singh Thakuri), overdue Day 3 client questions (`Q1`–`Q13`), and Day 7 design approval** require manual team/client/mentor action.
 
 ---
 
@@ -51,7 +55,7 @@ Original client source files (`VidarbhaUrja-BRD-v1.0.pdf`, `VUVL_report_formats.
 | Git | `git version 2.56.1.windows.1` |
 | GitHub CLI (`gh`) | Not installed |
 | GNU Make (`make`) | Not installed (`where.exe make` returned not found) |
-| Docker CLI / Daemon | `Docker version 29.10.1, build c48360f` installed; `com.docker.service` **Stopped** |
+| Docker CLI / Daemon | `Docker version 29.10.1, build c48360f`; daemon running (`29.10.1 | Docker Desktop | linux`); container `Python 3.11.18` |
 
 ---
 
@@ -60,7 +64,8 @@ Original client source files (`VidarbhaUrja-BRD-v1.0.pdf`, `VUVL_report_formats.
 - **Isolated Python 3.11.15 `.venv`:** Created with `uv venv --python 3.11 --seed .venv` so Phase 1 runs on Python 3.11+ without touching system Python 3.10.11.
 - **Strict Week 1 Stub Scope:** `python -m pipeline` verifies Python `>= 3.11`, core dependency imports, required `data/` directories, and Week 2 extension hooks without touching client raw files or fabricating analytics. Week 2 functions (`ingest_month`, `validate_month`) explicitly raise `NotImplementedError`.
 - **Safe `Makefile` Targets:** `pipeline` and `test` execute cleanly; reserved targets (`ingest`, `validate`, `warehouse`, `dashboard`, `rebuild`) explicitly exit nonzero with clear scheduling messages.
-- **Branch Protection Readiness:** Seed commit (`.gitignore` + `data/*/.gitkeep`) committed to local `main` (`6d46627`); all Week 1 work placed on `task/week1-project-setup` for PR review workflow.
+- **Branch Protection & Organization Migration:** Seed commit (`.gitignore` + `data/*/.gitkeep`) committed to `main` (`6d46627`); Week 1 work kept on `task/week1-project-setup`. On 10 Dec 2026, `origin` was migrated to `https://github.com/CivicPulse-Dev/civicpulse-service-analytics.git` (`legacy-origin` retained for traceability) with a pre-migration Git bundle snapshot archived outside the repo.
+- **Documentation Suite Inventory:** Planned Week 2–4 governance deliverables (`CP-P1-SDD-001`, `CP-P1-RRM-001`, `CP-P1-CCR-001`, `CP-P1-IVR-001`, `CP-P1-MOM-001`, `CP-P1-DLG-001`, `CP-P1-WPR-001`) indexed in `README.md`.
 
 ---
 
@@ -70,11 +75,16 @@ Original client source files (`VidarbhaUrja-BRD-v1.0.pdf`, `VUVL_report_formats.
 .\.venv\Scripts\python.exe --version
 git --version
 .\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe -c "import duckdb, pandas, pyarrow, pandera, streamlit, pytest; print('duckdb=', duckdb.__version__, 'pandas=', pandas.__version__, 'pyarrow=', pyarrow.__version__, 'pandera=', pandera.__version__, 'streamlit=', streamlit.__version__, 'pytest=', pytest.__version__)"
 .\.venv\Scripts\python.exe -m pipeline
 .\.venv\Scripts\python.exe -m pytest -q
-docker info --format '{{.ServerVersion}}'
-git check-ignore -v VidarbhaUrja-BRD-v1.0.pdf VUVL_report_formats.pdf VUVL_dockets_Nov25_Oct26.zip .venv data/raw/secret.csv data/warehouse/test.duckdb
+docker info --format '{{.ServerVersion}} | {{.OperatingSystem}} | {{.OSType}}'
+docker build -t civicpulse:dev .
+docker run --rm civicpulse:dev
+docker run --rm civicpulse:dev python --version
+docker run --rm civicpulse:dev python -m pip check
+docker run --rm civicpulse:dev sh -c "id; pwd; find /app -maxdepth 4 | sort"
+docker run --rm -v "${PWD}\tests:/app/tests:ro" civicpulse:dev python -m pytest -v
+git check-ignore -v VidarbhaUrja-BRD-v1.0.pdf VUVL_report_formats.pdf VUVL_dockets_Nov25_Oct26.zip .venv data/raw/sample.csv data/clean/sample.parquet data/quarantine/sample.parquet data/warehouse/civicpulse.duckdb .env
 git remote -v
 git status
 ```
@@ -87,14 +97,16 @@ git status
 | --- | --- | --- |
 | `python --version` (in `.venv`) | **PASS** | `Python 3.11.15` |
 | `git --version` | **PASS** | `git version 2.56.1.windows.1` |
-| `python -m pip check` | **PASS** | `No broken requirements found.` |
-| Core dependency imports | **PASS** | `duckdb= 2.0.1`, `pandas= 3.1.2`, `pyarrow= 26.0.1`, `pandera= 0.36.0`, `streamlit= 1.68.0`, `pytest= 9.2.0` |
-| `python -m pipeline` | **PASS** | Printed header + 4 `[OK]` checks + `Week 1 pipeline stub completed successfully.`, exit code `0` |
-| `python -m pytest -q` | **PASS** | `7 passed` (version gate, deps check, missing-dir failure, empty-workspace run, CLI subprocess, Week 2 `NotImplementedError`, synthetic fixture check) |
-| Confidential exclusion check (`git check-ignore`) | **PASS** | BRD PDF, report-formats PDF, dockets `.zip`, `.venv/`, `.csv`, and `.duckdb` all matched `.gitignore` rules |
-| `make pipeline` | **NOT TESTED** | `make` binary not installed on Windows |
-| `docker build -t civicpulse:dev .` / `docker run --rm civicpulse:dev` | **NOT TESTED** | `com.docker.service` stopped; `docker info` failed on `npipe:////./pipe/dockerDesktopLinuxEngine` (`exit 1`) |
-| GitHub remote & GitHub Actions CI | **PUSHED / CI PENDING** | `origin` pushed (`main` & `task/week1-project-setup`); PR #1 opened; Actions check run results pending confirmation on GitHub |
+| `python -m pip check` (local `.venv` & Docker) | **PASS** | `No broken requirements found.` (`exit 0` both locally and in `civicpulse:dev`) |
+| `python -m pipeline` (local `.venv`) | **PASS** | Printed header + 4 `[OK]` checks + `Week 1 pipeline stub completed successfully.` (`exit 0`) |
+| `python -m pytest -q` (local `.venv`) | **PASS** | `7 passed` (`exit 0`, zero confidential data required) |
+| `docker build -t civicpulse:dev .` | **PASS** | Built `civicpulse:dev` on `python:3.11-slim` (`15.05kB` context; zero `.pdf`/`.zip`/`.csv`/secrets in `/app`; `exit 0`) |
+| `docker run --rm civicpulse:dev` | **PASS** | Container `Python 3.11.18`, non-root `uid=999(civicpulse)`, pipeline stub succeeded (`exit 0`) |
+| Containerized `pytest` (`docker run ... python -m pytest -v`) | **PASS** | `7 passed in 2.82s` with `./tests` mounted read-only (`exit 0`) |
+| Confidential exclusion check (`git check-ignore`, `git log --stat`, secret scan) | **PASS** | BRD PDF, report-formats PDF, dockets `.zip`, `.venv/`, `.csv`, `.parquet`, `.duckdb`, `.env` matched `.gitignore`; `0` secret/mobile hits; `0` sensitive blobs in Git history |
+| `make pipeline` | **NOT TESTED** | `make` binary not installed on Windows (`Makefile` inspected; native Python command works) |
+| Historical baseline CI (`imtherealsd`, 8 Dec 2026) | **HISTORICAL PASS** | `4` green `CivicPulse CI` runs observed on `imtherealsd/civicpulse-service-analytics` PR `#1` before migration |
+| Canonical org repo & PR (`CivicPulse-Dev`, 10 Dec 2026) | **MIGRATED / PR & CI PENDING** | Remotes migrated (`origin` → `CivicPulse-Dev`, commit parity verified); PR `#1` was not imported and repo is private — recreate PR and verify CI manually on GitHub |
 
 ---
 
@@ -102,16 +114,16 @@ git status
 
 | Criterion | Status | Notes |
 | --- | --- | --- |
-| GitHub repository opens in browser with `README.md` and `requirements.txt` | **PR OPEN (#1)** | Repo published at `https://github.com/imtherealsd/civicpulse-service-analytics`; merge PR #1 into `main` after teammate review so `README.md` and `requirements.txt` display on `main` |
-| `python --version` in project environment reports Python 3.11+ | **PASS** | `Python 3.11.15` verified in `.venv` |
-| One-command pipeline stub prints status and exits without error | **PASS** | `python -m pipeline` exits `0` |
-| Lightweight `Dockerfile` using Python 3.11+ included | **PASS (file created) / NOT TESTED (daemon off)** | `Dockerfile` uses `python:3.11-slim` and non-root `civicpulse` user; local build not tested while Docker daemon is stopped |
+| GitHub repository opens in browser with `README.md` and `requirements.txt` | **PR PENDING ON `CivicPulse-Dev`** | Canonical repo migrated to `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (currently private; historical PR `#1` existed on `legacy-origin`). Recreate and merge PR `task/week1-project-setup` → `main` so `README.md` and `requirements.txt` appear on `main`. |
+| `python --version` in project environment reports Python 3.11+ | **PASS** | `Python 3.11.15` verified in `.venv` (`Python 3.11.18` in Docker container) |
+| One-command pipeline stub prints status and exits without error | **PASS** | `python -m pipeline` exits `0` locally and inside `civicpulse:dev` |
+| Lightweight `Dockerfile` using Python 3.11+ included | **PASS** | `civicpulse:dev` built and executed cleanly as non-root `uid=999(civicpulse)` with `15.05kB` context and `7 passed` containerized tests |
 
 ---
 
 ## 9. Proposed Team Role Allocation
 
-See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md): 4-member split proposed across all 5 responsibilities (Member 1: Setup + Data Loader; Member 2: Data Checks & Validation; Member 3: Data Warehouse + Analytical Measures; Member 4: Dashboard & Findings Report). Names remain unassigned pending team confirmation.
+See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md): updated for **3 active contributors** covering all 5 functional responsibilities — **Shailendra Dande** (Infrastructure + Data Warehouse + Analytical Measures, **confirmed**), and **G Kula Theja** / **Sulav Singh Thakuri** (remaining `Loader + Checks` and `Dashboard + Report` pairs, **awaiting team confirmation**).
 
 ---
 
@@ -137,41 +149,41 @@ See [WAREHOUSE_DESIGN.md](WAREHOUSE_DESIGN.md) and [DATA_QUALITY_RULES.md](DATA_
 
 ## 13. Remaining Blockers
 
-1. **Client clarifications overdue (`Q1`–`Q13`):** Blocks final urban/rural subdivision mapping (3 mixed subdivisions), `AG` consumer rules, August 2026 shift verification, duplicate/negative-duration rules, and feeder-event "most closed" definition.
+1. **Client clarifications overdue (`Q1`–`Q13`):** Blocks final urban/rural subdivision mapping (3 mixed subdivisions), `AG` consumer rules, August 2026 shift verification, duplicate/negative-duration rules, feeder-event "most closed" definition, and public dashboard/repo visibility policy.
 2. **Missing client files (`Q10`):** Planned shutdown list (blocks `R20`) and November 2026 export.
-3. **Local Docker daemon stopped:** Blocks local container build/run verification until Docker Desktop is started.
-4. **No GitHub remote yet:** Blocks teammate collaboration, branch protection, PR review, remote CI check, and LogicVeda task submission links.
+3. **Teammate role split confirmation:** G Kula Theja and Sulav Singh Thakuri assignments between `Loader + Checks` and `Dashboard + Report` remain unconfirmed.
+4. **Canonical org PR, CI & visibility governance (`CivicPulse-Dev`):** PR `#1` was not copied during repository import, repository is currently private (`404` on unauthenticated GitHub API), and GitHub Free for organizations may restrict private-repo branch protection.
 
 ---
 
 ## 14. GitHub Publication Status
 
-- **Public GitHub repository:** **PUBLISHED** at `https://github.com/imtherealsd/civicpulse-service-analytics` (`origin` configured).
-- **Branches pushed:** `main` (seed commit `6d46627`) and `task/week1-project-setup`.
-- **Pull Request:** [#1](https://github.com/imtherealsd/civicpulse-service-analytics/pull/1) (`task/week1-project-setup` → `main`) is open for CI verification and teammate review.
-- **Note on `main` visibility:** Until PR #1 is reviewed and merged into `main`, `README.md` and `requirements.txt` reside on `task/week1-project-setup` (and in PR #1).
+- **Canonical Organization Repository:** **MIGRATED (`origin`)** at `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (currently **private**; `legacy-origin` points to `https://github.com/imtherealsd/civicpulse-service-analytics` for read-only traceability).
+- **Branches Verified (`origin` & `legacy-origin` parity):** `main` (`6d46627`) and `task/week1-project-setup` (base `b34d823` plus Week 1 closure commit).
+- **Pull Request Status:** Historical PR [#1](https://github.com/imtherealsd/civicpulse-service-analytics/pull/1) remains on `legacy-origin` (`open`), whereas `CivicPulse-Dev` does not inherit PRs via GitHub Importer. Create the new Week 1 PR (`task/week1-project-setup` → `main`) directly in `CivicPulse-Dev/civicpulse-service-analytics`.
+- **Note on `main` visibility:** Until the Week 1 PR is reviewed and merged into `main`, `README.md` and `requirements.txt` reside on `task/week1-project-setup`.
 
 ---
 
 ## 15. Required Manual Actions
 
-1. Start Docker Desktop and run `docker build -t civicpulse:dev .` and `docker run --rm civicpulse:dev` to complete container verification.
-2. On GitHub (`https://github.com/imtherealsd/civicpulse-service-analytics`), add your 3 teammates under **Settings → Collaborators** and enable **Branch protection** on `main` (require PR + >= 1 approval + `verify` status check).
-3. Confirm GitHub Actions CI (`CivicPulse CI / verify`) passes on [PR #1](https://github.com/imtherealsd/civicpulse-service-analytics/pull/1), obtain at least one teammate review, and merge PR #1 into `main` so `README.md` and `requirements.txt` appear on the default branch.
+1. On GitHub (`https://github.com/CivicPulse-Dev/civicpulse-service-analytics`), confirm teammates **G Kula Theja** and **Sulav Singh Thakuri** have write access, verify Actions permissions, and confirm repository visibility (public vs. private policy with mentor/LogicVeda) + `main` branch protection availability.
+2. Open a fresh pull request on `CivicPulse-Dev/civicpulse-service-analytics` (`task/week1-project-setup` → `main`), verify `CivicPulse CI / verify` passes on the PR, obtain at least one teammate review, and merge into `main`.
+3. Update the repository URL inside the LogicVeda workspace to `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (once finalized) and confirm with mentor Chandan Mishra whether LogicVeda tracks organization-hosted commits automatically.
 4. Post the copy-ready questions from [CLIENT_QUESTIONS.md](CLIENT_QUESTIONS.md) in the LogicVeda Team Workspace immediately.
-5. Confirm the 4-member role split ([TEAM_WORKFLOW.md](TEAM_WORKFLOW.md)) and submit the preliminary design (`WAREHOUSE_DESIGN.md`, `DATA_QUALITY_RULES.md`) for mentor/client sign-off by 11 December 2026.
-6. Submit repository URL and PR #1 link in LogicVeda only after PR #1 merges cleanly and CI/Docker verification succeed.
+5. Confirm G Kula Theja and Sulav Singh Thakuri's module assignments ([TEAM_WORKFLOW.md](TEAM_WORKFLOW.md)) and submit the preliminary design (`WAREHOUSE_DESIGN.md`, `DATA_QUALITY_RULES.md`) for mentor/client sign-off by 11 December 2026.
+6. Monitor Team No. 17 (`pranavingole1425/CivicPulse-Phase-1-Data-Foundation-and-Service-Analytics`) for an official open PR and post the peer-review comments manually once a PR exists.
 
 ---
 
 ## 16. Recommended Next Steps
 
-1. Publish `civicpulse-service-analytics` to GitHub and verify the CI workflow (`.github/workflows/ci.yml`) turns green on the PR.
-2. Start Docker Desktop and verify `civicpulse:dev` build and run.
-3. Log client replies in `docs/CLIENT_DECISIONS.md` as they arrive, then obtain Day 7 design approval before starting Week 2 ingestion (`pipeline/ingest.py` & `pipeline/validate.py`).
+1. Recreate the Week 1 PR on `CivicPulse-Dev/civicpulse-service-analytics`, verify `CivicPulse CI`, obtain teammate review, and merge cleanly to `main`.
+2. Confirm team split and log client replies in `docs/CLIENT_DECISIONS.md`, then obtain Day 7 design approval before starting Week 2 ingestion (`pipeline/ingest.py` & `pipeline/validate.py`).
+3. Confirm with user before optionally relocating the 3 ignored confidential root source files (`VidarbhaUrja-BRD-v1.0.pdf`, `VUVL_report_formats.pdf`, `VUVL_dockets_Nov25_Oct26.zip`) into a protected reference folder outside the repo root.
 
 ---
 
 ## 17. Final Verdict
 
-**`PASS WITH CONDITIONS`** — Local Week 1 engineering setup, Python 3.11.15 environment, pinned requirements, pipeline stub, unit tests, privacy guards, and Week 1 design/client/team docs are complete and verified. Publication to GitHub, Docker Desktop runtime testing, Team 17 cross-review, and client/team sign-offs remain manual actions before marking the LogicVeda task complete.
+**`PASS WITH CONDITIONS`** — Local Python `3.11.15`, pinned requirements, pipeline stub, unit tests (`7 passed`), Docker runtime (`civicpulse:dev` non-root build/run/container `pytest` `7 passed`), security/privacy checks, repository migration to `CivicPulse-Dev` (`origin`), and updated 3-member engineering docs all pass. Recreating and merging the Week 1 PR on `CivicPulse-Dev`, resolving repo visibility/branch-protection governance, confirming the remaining two teammates' role split, and obtaining client/design approvals remain manual actions before full Week 1 closure.

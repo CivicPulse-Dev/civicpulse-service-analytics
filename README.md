@@ -1,9 +1,10 @@
 # CivicPulse — Phase 1: Data Foundation and Service Analytics
 
 **Release:** `v1.0.0` (Week 1 Project Setup & Preliminary Design)  
-**Repository:** `civicpulse-service-analytics`  
+**Canonical Repository:** `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (`CivicPulse-Dev` organization; legacy setup origin: `imtherealsd/civicpulse-service-analytics`)  
 **Program:** LogicVeda Engineering Internship (Data Science and Analytics)  
-**Client Engagement:** Vidarbha Urja Vitaran Limited (VUVL), Nagpur
+**Client Engagement:** Vidarbha Urja Vitaran Limited (VUVL), Nagpur  
+**Active Team:** 3 contributors (Shailendra Dande, G Kula Theja, Sulav Singh Thakuri)
 
 ## Overview
 
@@ -106,7 +107,7 @@ Reserved future Makefile targets (currently exit nonzero until their assigned we
 
 ## Docker Usage
 
-Build and run the containerized Week 1 pipeline stub (requires a running Docker daemon):
+Build and run the containerized Week 1 pipeline stub (requires a running Docker daemon; verified on Docker `29.10.1` with `Python 3.11.18` as non-root user `civicpulse`):
 
 ```bash
 docker build -t civicpulse:dev .
@@ -135,3 +136,15 @@ No raw client files, PDFs, credentials, or derived databases are copied into the
 - [Acceptance Criteria Matrix](docs/ACCEPTANCE_CRITERIA.md)
 - [Release Roadmap](docs/RELEASE_ROADMAP.md)
 - [Week 1 Verification Report](docs/WEEK_01_VERIFICATION.md)
+
+### Upcoming Formal Documentation Suite Inventory
+
+| Document ID | Formal Document | Current Week 1 Draft Basis | Status |
+| --- | --- | --- | --- |
+| `CP-P1-SDD-001` | System Design Document | `docs/ARCHITECTURE.md`, `docs/WAREHOUSE_DESIGN.md`, `docs/DATA_QUALITY_RULES.md` | Pending formal deliverable |
+| `CP-P1-RRM-001` | Roles and Responsibility Matrix | `docs/TEAM_WORKFLOW.md` | Awaiting 3-member final sign-off |
+| `CP-P1-CCR-001` | Client Clarification Register | `docs/CLIENT_QUESTIONS.md` | Pending client submission |
+| `CP-P1-IVR-001` | Infrastructure Verification Report | `docs/WEEK_01_VERIFICATION.md` | Week 1 technical checks updated (10 Dec 2026) |
+| `CP-P1-MOM-001` | Minutes of Meeting | *Not yet created* | Pending actual team/client meetings |
+| `CP-P1-DLG-001` | Decision Log | `docs/CLIENT_DECISIONS.md` | Active (migration recorded; client replies pending) |
+| `CP-P1-WPR-001` | Weekly Progress Report | *Separate deliverable* | Pending Week 1 closure |
