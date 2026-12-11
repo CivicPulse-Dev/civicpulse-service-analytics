@@ -10,7 +10,7 @@ The active CivicPulse team consists of **3 contributors** covering all **5 funct
 | **G Kula Theja** (`@Gkulatheja`) | **1. Data Loader + 2. Data Checks & Validation** | `pipeline/ingest.py`, `pipeline/validate.py`, Pandera checks, quarantine Parquet, PII stripping, deduplication, and `tests/` | **Confirmed (`PR #3`, 10 Dec 2026)** |
 | **Sulav Singh Thakuri** (`@sulavthakuri43`) | **5. Dashboard & Findings Report** | `dashboard/` (planned `dashboard/app.py`), automated SoP statements & Management Findings Report (`reports/`, `docs/`, planned `pipeline/reports.py`; `PR #3` noted *"or 4th member"* on Report) | **Confirmed (`PR #3`, 10 Dec 2026)** |
 
-> *Governance note:* Team role split was agreed on the 10 December 2026 team call, documented in `PR #3` (`91f22de` / `5291c1b`) by `@Gkulatheja`, and formally approved on `PR #3` by `@imtherealsd` (`#pullrequestreview-6283733033`). Individual GitHub acknowledgment by `@sulavthakuri43` and formal signatures in restricted `CP-P1-RRM-001` (`v0.1`) remain open (`DOCUMENT_REGISTER.md` tracks this discrepancy cleanly). Prospective Weeks 2–4 filenames shown above remain unimplemented until their scheduled weeks.
+> *Governance note:* Team role split was agreed on the 10 December 2026 team call, documented in `PR #3` (`91f22de`, `5291c1b`, and `74f5745`) by `@Gkulatheja`, formally approved on `PR #3` by `@imtherealsd` (`#pullrequestreview-6283733033`), and echoed in `PR #5` (`docs/design.md` §8) by `@sulavthakuri43`. Client clarification/decision documentation belongs exclusively to teammate owners (`G Kula Theja` / `Sulav Singh Thakuri` — see [client/README.md](../client/README.md)); Shailendra's earlier client draft files were withdrawn on `12 Dec 2026`. Prospective Weeks 2–4 filenames remain unimplemented until their scheduled weeks.
 
 ## 2. Git & GitHub Collaboration Rules (BRD Annexure A.4)
 
@@ -25,7 +25,7 @@ The active CivicPulse team consists of **3 contributors** covering all **5 funct
   - `task/metrics`
   - `task/dashboard-reporting`
 - Never force-push `main`, rewrite shared history, commit raw data, or fabricate commits.
-- Open every PR using [.github/pull_request_template.md](../.github/pull_request_template.md).
+- Open every PR using [.github/pull_request_template.md](../../.github/pull_request_template.md).
 
 ## 3. Individual Evaluation & Viva Preparation (Week 1 Setup Task)
 
@@ -35,15 +35,15 @@ LogicVeda evaluates individual contributions across live presentation (50 marks)
 
 | File | Purpose & Key Decisions |
 | --- | --- |
-| [pipeline/__main__.py](../pipeline/__main__.py) | CLI entrypoint (`python -m pipeline`) returning `0` on valid environment checks and `1` on failures; modular check functions make unit testing and Week 2 extension straightforward. |
-| [pipeline/config.py](../pipeline/config.py) | Centralizes `REQUIRED_PYTHON_VERSION = (3, 11)`, `CORE_DEPENDENCIES`, and `WorkspacePaths` so paths are never hardcoded in multiple files. |
-| [pipeline/ingest.py](../pipeline/ingest.py), [pipeline/validate.py](../pipeline/validate.py) | Explicit Week 2 extension points raising `NotImplementedError` rather than pretending later stages exist. |
-| [requirements.txt](../requirements.txt) | Exact pinned dependency versions (`duckdb==2.0.1`, `pandas==3.1.2`, `pandera==0.36.0`, `pyarrow==26.0.1`, `streamlit==1.68.0`, `pytest==9.2.0`) generated from a clean Python 3.11.15 `.venv`. |
-| [Dockerfile](../Dockerfile) & [.dockerignore](../.dockerignore) | Uses `python:3.11-slim`, installs pinned `requirements.txt`, drops root privileges (`USER civicpulse`), excludes `.git/`, `.venv/`, raw zips/CSVs/PDFs, and defaults to `python -m pipeline`. |
-| [Makefile](../Makefile) | Exposes working `pipeline` and `test` targets while explicitly failing reserved Week 2–3 targets (`ingest`, `validate`, `warehouse`, `dashboard`, `rebuild`) with nonzero exit until implemented. |
-| [tests/test_pipeline.py](../tests/test_pipeline.py) | Verifies Python 3.11+ gating, dependency checks, missing-directory failure path, empty-workspace execution (no confidential files needed), `NotImplementedError` contracts, and synthetic non-PII fixture schema. |
-| [.github/workflows/ci.yml](../.github/workflows/ci.yml) | Runs `pip check`, `python -m pipeline`, and `python -m pytest -q` on Python 3.11 on every push and PR. |
-| [.gitignore](../.gitignore) | Blocks `.venv/`, raw client zip/CSVs, confidential PDFs, `.parquet`, and `.duckdb` files from Git while keeping `tests/fixtures/*.csv` and `.gitkeep` structure markers. |
+| [pipeline/__main__.py](../../pipeline/__main__.py) | CLI entrypoint (`python -m pipeline`) returning `0` on valid environment checks and `1` on failures; modular check functions make unit testing and Week 2 extension straightforward. |
+| [pipeline/config.py](../../pipeline/config.py) | Centralizes `REQUIRED_PYTHON_VERSION = (3, 11)`, `CORE_DEPENDENCIES`, and `WorkspacePaths` so paths are never hardcoded in multiple files. |
+| [pipeline/ingest.py](../../pipeline/ingest.py), [pipeline/validate.py](../../pipeline/validate.py) | Explicit Week 2 extension points raising `NotImplementedError` rather than pretending later stages exist. |
+| [requirements.txt](../../requirements.txt) | Exact pinned dependency versions (`duckdb==2.0.1`, `pandas==3.1.2`, `pandera==0.36.0`, `pyarrow==26.0.1`, `streamlit==1.68.0`, `pytest==9.2.0`) generated from a clean Python 3.11.15 `.venv`. |
+| [Dockerfile](../../Dockerfile) & [.dockerignore](../../.dockerignore) | Uses `python:3.11-slim`, installs pinned `requirements.txt`, drops root privileges (`USER civicpulse`), excludes `.git/`, `.venv/`, raw zips/CSVs/PDFs, and defaults to `python -m pipeline`. |
+| [Makefile](../../Makefile) | Exposes working `pipeline` and `test` targets while explicitly failing reserved Week 2–3 targets (`ingest`, `validate`, `warehouse`, `dashboard`, `rebuild`) with nonzero exit until implemented. |
+| [tests/test_pipeline.py](../../tests/test_pipeline.py) | Verifies Python 3.11+ gating, dependency checks, missing-directory failure path, empty-workspace execution (no confidential files needed), `NotImplementedError` contracts, and synthetic non-PII fixture schema. |
+| [.github/workflows/ci.yml](../../.github/workflows/ci.yml) | Runs `pip check`, `python -m pipeline`, and `python -m pytest -q` on Python 3.11 on every push and PR. |
+| [.gitignore](../../.gitignore) | Blocks `.venv/`, raw client zip/CSVs, confidential PDFs, `.parquet`, and `.duckdb` files from Git while keeping `tests/fixtures/*.csv` and `.gitkeep` structure markers. |
 
 ### Essential Commands the Owner Should Know
 

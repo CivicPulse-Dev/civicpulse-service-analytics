@@ -16,7 +16,7 @@ Every controlled document must use strictly one of the following statuses:
 - **`UNDER REVIEW`**: Submitted for team peer review (e.g., open Pull Request) or mentor/client technical review.
 - **`APPROVED`**: Recorded with verifiable review/approval evidence (`CP-P1-*-001` Approval Record signed or explicit client/mentor reply logged). **Creating a PDF or passing CI never implies approval.**
 - **`RELEASED`**: Baseline frozen and linked to a verified milestone release (`v1.0.0`).
-- **`SUPERSEDED`**: Replaced by a newer approved revision; historical artifact retained for auditability.
+- **`SUPERSEDED`**: Replaced by a newer approved revision or formally withdrawn for teammate handover (historical artifact retained offline unmodified for auditability; see `approvals/CLIENT_DOCUMENTATION_HANDOVER.md`).
 
 ---
 

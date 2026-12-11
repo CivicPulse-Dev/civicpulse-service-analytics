@@ -41,7 +41,7 @@ data/raw/ (read-only CSVs + targets, contains PII — NEVER committed)
 ## 4. Performance & Privacy Design
 
 - **Dashboard latency (`R27`, `<= 2s` design target):** Pre-aggregating `agg_daily_docket_position` and `fct_feeder_events` inside DuckDB is designed to support fast Streamlit filtering without scanning raw CSVs per interaction (`<= 2s` is an unmeasured design target pending Week 3 benchmarking, not a verified runtime result).
-- **Public Deployment Privacy (`PII-free != non-confidential`):** Because the Streamlit app must be publicly accessible without sign-in while client data is confidential, deployment strategy must be explicitly confirmed with the mentor/client (`Q13` in `CLIENT_QUESTIONS.md`): publish only authorized PII-free aggregate datasets or anonymized/synthetic data.
+- **Public Deployment Privacy (`PII-free != non-confidential`):** Because the Streamlit app must be publicly accessible without sign-in while client data is confidential, deployment strategy must be explicitly confirmed with the mentor and client via designated team owners ([client/README.md](../client/README.md)): publish only authorized PII-free aggregate datasets or anonymized/synthetic data.
 
 ## 5. Governance & Repository Migration Decision (`AD-01`)
 

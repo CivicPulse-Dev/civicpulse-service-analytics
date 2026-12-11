@@ -1,7 +1,7 @@
 # Preliminary Data Warehouse Design (PROPOSED)
 
-> **Status:** `PROPOSED — Pending team review and mentor/client approval (Week 1 Day 7 target: 11 December 2026).`  
-> Do not execute full production ingestion or claim table approval until Week 2 authorization and client clarifications are recorded in [CLIENT_DECISIONS.md](CLIENT_DECISIONS.md).
+- **Status:** `PROPOSED — Pending team design alignment (reconcile with teammate PR #5 docs/design.md) and mentor/client approval.`
+> Do not execute full production ingestion or claim table approval until Week 2 authorization and team-confirmed client rules are finalized ([client/README.md](../client/README.md)).
 
 ## 1. Source Schema Observed (`VUVL_dockets_Nov25_Oct26.zip`)
 
@@ -56,7 +56,7 @@ Read-only inspection of the supplied archive confirmed:
   - `day_of_week` (`INTEGER`), `is_weekend` (`BOOLEAN`), `is_monsoon_season` (`BOOLEAN` — Jun–Sep flag)
 
 #### `dim_feeder` (Proposed)
-- **Grain:** 1 row per canonical feeder code (e.g., `F-BUT-01`, `F-DHA-01`) plus `UNKNOWN` for blank feeder records. **Critical rule:** `UNKNOWN` must **never** treat all missing feeder codes as one shared fault event (`Q2`).
+- **Grain:** 1 row per canonical feeder code (e.g., `F-BUT-01`, `F-DHA-01`) plus `UNKNOWN` for blank feeder records. **Critical rule:** `UNKNOWN` must **never** treat all missing feeder codes as one shared fault event (`BRD Open Point 2` pending team confirmation).
 - **Primary Key:** `feeder_key` (`VARCHAR`, PK).
 - **Proposed Columns:** `feeder_key`, `feeder_code`, `subdivision_key` (FK -> `dim_subdivision`, derived if 1:1).
 
@@ -101,4 +101,4 @@ Read-only inspection of the supplied archive confirmed:
 
 - **Order-independent monthly loading (`R1`):** Each monthly file writes a self-contained partition keyed by `source_file` / `logged_year_month` before running warehouse SQL rebuilds. Loading `2026_07` before `2025_11` produces the exact same final state.
 - **Idempotency & Corrected File Replacement (`R2`, `AC-02`, `CP-P1-SDD-001` §7.1):** `ops_pipeline_runs` tracks `file_sha256` alongside a deterministic partition/merge policy. Re-loading an identical file leaves business tables unchanged (recording a new operational log entry is allowed). When an authorized corrected monthly file arrives (`R2` *"lose no corrections"*), atomically replace affected partitions, recompute affected downstream facts, and preserve traceable version history.
-- **Statement stability (`R23`, `AC-06`):** Because BRD 11.1 assigns a docket to the month in which it was logged (`LOGGED_AT`), and monthly SoP statements evaluate a fixed reporting cut-off (confirm exact cut-off semantics with client in `Q8`), loading later months (e.g., October 2026) will not retroactively alter April 2026's historical monthly statement.
+- **Statement stability (`R23`, `AC-06`):** Because BRD 11.1 assigns a docket to the month in which it was logged (`LOGGED_AT`), and monthly SoP statements evaluate a fixed reporting cut-off (pending confirmed cut-off semantics with team/client), loading later months (e.g., October 2026) will not retroactively alter April 2026's historical monthly statement.

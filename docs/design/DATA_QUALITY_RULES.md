@@ -1,6 +1,6 @@
 # Data Quality Rules & Row-Check Reason Codes (PROPOSED)
 
-> **Status:** `PROPOSED — Pending team review and mentor/client approval (Week 1 Day 7 target: 11 December 2026).`
+> **Status:** `PROPOSED — Pending team design alignment (with teammate PR #5 docs/design.md) and mentor/client approval.`
 
 ## 1. Empirical Observations from Read-Only Inspection
 
@@ -32,12 +32,12 @@ Every source row enters validation and receives **one deterministic terminal dis
 | `DQ_DOMAIN_UNKNOWN_STATUS` | Valid value | Normalized `STATUS` not in `{OPEN, IN PROGRESS, CLOSED}` | Quarantine (set aside) | R4, Sec 8 |
 | `DQ_DOMAIN_UNKNOWN_MODE` | Valid value | `MODE` not in `{APP, CALL CENTRE, MISSED CALL, SUBDIVISION}` | Quarantine (set aside) | Sec 8 |
 | `DQ_DOMAIN_UNKNOWN_CONS_CAT` | Valid value | Non-blank `CONS_CAT` not in `{RES, COM, IND, AG}` | Quarantine (set aside) | Sec 8 |
-| `DQ_LOGIC_CLOSED_BEFORE_LOGGED` | Logical sense | `CLOSED_AT < LOGGED_AT` | Quarantine (set aside) — pending Q6 | R4, R5 |
+| `DQ_LOGIC_CLOSED_BEFORE_LOGGED` | Logical sense | `CLOSED_AT < LOGGED_AT` | Quarantine (set aside) — pending rule confirmation | R4, R5 |
 | `DQ_LOGIC_STATUS_TS_CONFLICT` | Logical sense | `STATUS == CLOSED` with null `CLOSED_AT`, or `OPEN`/`IN PROGRESS` with `CLOSED_AT` | Quarantine (set aside) | R4, R5 |
 | `DQ_EXCLUDE_TEST_ROW` | Business rule | `NATURE == 'TEST'` (non-docket test records) | Quarantine / Exclude (`set_aside`) | Rule 11.6 |
 | `DQ_EXCLUDE_OUT_OF_SCOPE` | Business rule | `NATURE` in `{BILLING, NEW CONNECTION}` | Quarantine / Exclude (`set_aside`) | Rule 11.4 |
 | `DQ_DEDUP_MULTI_CHANNEL` | Business rule | Secondary row for duplicate `DOCKET_NO` across distinct `MODE`s | Set aside as deduped secondary record (Rule 11.7) | Rule 11.7 |
-| `DQ_DEDUP_CONFLICT` | Logical sense | Duplicate `DOCKET_NO` with same `MODE` or conflicting timestamps/attributes | Quarantine (pending Q7) | Sec 8 |
+| `DQ_DEDUP_CONFLICT` | Logical sense | Duplicate `DOCKET_NO` with same `MODE` or conflicting timestamps/attributes | Quarantine (pending rule confirmation) | Sec 8 |
 | `DQ_WARN_UNALLOCATED_SUBDIV` | Business rule | Blank `SUBDIVISION` | **Load** under `"Unallocated"` with audit flag | Rule 11.5 |
 | `DQ_WARN_MISSING_FEEDER` | Completeness | Blank `FEEDER` on `NO SUPPLY` docket | **Load** with `feeder_key = 'UNKNOWN'` (flag for R15) | Open Pt 2 |
 | `DQ_WARN_MONTH_MISMATCH` | Audit flag | `LOGGED_AT` month differs from source filename month | Assign month via `LOGGED_AT` (Rule 11.1) + audit flag | Rule 11.1 |

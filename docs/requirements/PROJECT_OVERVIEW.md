@@ -64,5 +64,5 @@ Release 1.0 must answer this question accurately, transparently, and reproducibl
 | LogicVeda brief / Starter Kit / evaluation guide | Not in workspace | Requirements captured in project instructions; source docs absent |
 | Client planned shutdown list | **Missing / Blocked** | Promised by 28 Nov 2026 (BRD Section 14, p. 10) |
 | November 2026 monthly export | **Missing / Pending** | Expected 3 Dec 2026 (BRD Section 7.1 & 14) |
-| Confirmed client clarifications / team decisions | **Migration recorded; client replies pending** | Organization migration recorded in `CLIENT_DECISIONS.md`; client questions pending submission |
-| Formal documentation suite (`CP-P1-SDD-001` .. `CP-P1-WPR-001`) | **`v0.1` (`7` PDFs) Verified Offline** | Stored in restricted vault (`CivicPulse_Confidential/documentation/week-01/`) and registered in `docs/governance/DOCUMENT_REGISTER.md` (`DRAFT` / pending sign-off) |
+| Confirmed client clarifications / team decisions | **Owned by Teammates (`PR #5` / Client Handover)** | Shailendra's draft files removed on 12 Dec 2026; client-facing records belong to G Kula Theja & Sulav Singh Thakuri (`../client/README.md`) |
+| Formal documentation suite (`CP-P1-SDD-001` .. `CP-P1-WPR-001`) | **`v0.1` (`7` PDFs) Stored Offline** | Restricted offline vault (`CivicPulse_Confidential/documentation/week-01/`); `CP-P1-CCR-001` & `CP-P1-DLG-001` withdrawn for handover (`../governance/DOCUMENT_REGISTER.md`) |
