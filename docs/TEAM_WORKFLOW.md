@@ -10,7 +10,7 @@ The active CivicPulse team consists of **3 contributors** covering all **5 funct
 | **G Kula Theja** (`@Gkulatheja`) | **1. Data Loader + 2. Data Checks & Validation** | `pipeline/ingest.py`, `pipeline/validate.py`, Pandera checks, quarantine Parquet, PII stripping, deduplication, and `tests/` | **Confirmed (`PR #3`, 10 Dec 2026)** |
 | **Sulav Singh Thakuri** (`@sulavthakuri43`) | **5. Dashboard & Findings Report** | `dashboard/` (planned `dashboard/app.py`), automated SoP statements & Management Findings Report (`reports/`, `docs/`, planned `pipeline/reports.py`; `PR #3` noted *"or 4th member"* on Report) | **Confirmed (`PR #3`, 10 Dec 2026)** |
 
-> *Governance note:* Team role split was agreed on the 10 December 2026 team call and documented in `PR #3` (`91f22de` / `5291c1b`) by `@Gkulatheja`. Prospective Weeks 2–4 filenames shown above remain unimplemented until their scheduled weeks.
+> *Governance note:* Team role split was agreed on the 10 December 2026 team call, documented in `PR #3` (`91f22de` / `5291c1b`) by `@Gkulatheja`, and formally approved on `PR #3` by `@imtherealsd` (`#pullrequestreview-6283733033`). Individual GitHub acknowledgment by `@sulavthakuri43` and formal signatures in restricted `CP-P1-RRM-001` (`v0.1`) remain open (`DOCUMENT_REGISTER.md` tracks this discrepancy cleanly). Prospective Weeks 2–4 filenames shown above remain unimplemented until their scheduled weeks.
 
 ## 2. Git & GitHub Collaboration Rules (BRD Annexure A.4)
 

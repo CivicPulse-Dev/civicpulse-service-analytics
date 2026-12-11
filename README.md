@@ -1,10 +1,14 @@
 # CivicPulse — Phase 1: Data Foundation and Service Analytics
 
-**Release:** `v1.0.0` (Week 1 Project Setup & Preliminary Design)  
-**Canonical Repository:** `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (`CivicPulse-Dev` organization; legacy setup origin: `imtherealsd/civicpulse-service-analytics`)  
-**Program:** LogicVeda Engineering Internship (Data Science and Analytics)  
-**Client Engagement:** Vidarbha Urja Vitaran Limited (VUVL), Nagpur  
-**Active Team:** 3 contributors (Shailendra Dande, G Kula Theja, Sulav Singh Thakuri)
+**CivicPulse Engineering** (`CivicPulse-Dev`) — *Data. Insight. Impact.*
+
+[![CivicPulse CI](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/actions/workflows/ci.yml)
+
+- **Release:** `v1.0.0` (Week 1 Foundation Merged on `main` `2b7fa11`; Governance Sync Open via `PR #4`)
+- **Canonical Repository:** `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (`Public`, protected `main`; legacy setup origin: `imtherealsd/civicpulse-service-analytics`)
+- **Program:** LogicVeda Engineering Internship (Data Science and Analytics)
+- **Client Engagement:** Vidarbha Urja Vitaran Limited (VUVL), Nagpur
+- **Active Team:** 3 contributors (`Shailendra Dande` `@imtherealsd`, `G Kula Theja` `@Gkulatheja`, `Sulav Singh Thakuri` `@sulavthakuri43`)
 
 ## Overview
 
@@ -50,7 +54,7 @@ civicpulse-service-analytics/
 ├── reports/                  # Reserved management findings report (Week 4)
 ├── tests/                    # Automated tests and synthetic non-PII fixtures
 ├── data/                     # Local raw, clean, quarantine, warehouse dirs (.gitkeep only)
-├── docs/                     # Requirements, design, client questions, and verification
+├── docs/                     # Public engineering docs, README hub & governance/ register
 ├── Dockerfile
 ├── .dockerignore
 ├── .gitignore
@@ -129,35 +133,30 @@ docker run --rm civicpulse:dev
 
 No raw client files, PDFs, credentials, or derived databases are copied into the Docker image (enforced via `.dockerignore`).
 
-## Data Protection Rules
+## Data Protection & Responsible Handling
 
-- **Never commit** raw client CSVs, `VUVL_dockets_*.zip`, client PDFs, `.parquet` files, or `.duckdb` databases.
-- **Never expose** personal identifiers (`CONSUMER_NAME`, `CONTACT`) in logs, quarantine reports, test fixtures, notebooks, dashboard views, or screenshots.
+- **Never commit** raw client CSVs, `VUVL_dockets_*.zip`, client PDFs, controlled `CP-P1-*-001` PDFs, `.parquet` files, `.duckdb` databases, or credentials (`.gitignore` enforces blanket `*.pdf` and `*.zip` exclusions; keep them enabled).
+- **PII-free does not mean non-confidential:** Never expose consumer identifiers (`CONSUMER_NAME`, `CONTACT`) anywhere outside protected raw storage, and publish aggregate client figures only when explicitly authorized (`Q13`).
 - Use `tests/fixtures/sample_dockets_synthetic.csv` (synthetic, non-PII records only) for automated testing.
 
 ## Documentation Index
 
-- [Project Overview](docs/PROJECT_OVERVIEW.md)
-- [Requirements Traceability](docs/REQUIREMENTS.md)
-- [System Architecture](docs/ARCHITECTURE.md)
-- [Preliminary Warehouse Design](docs/WAREHOUSE_DESIGN.md)
-- [Data Quality Rules & Reason Codes](docs/DATA_QUALITY_RULES.md)
-- [Proposed Metric Definitions](docs/METRIC_DEFINITIONS.md)
-- [Client Clarification Questions](docs/CLIENT_QUESTIONS.md)
-- [Client Decisions Register](docs/CLIENT_DECISIONS.md)
-- [Team Collaboration Workflow](docs/TEAM_WORKFLOW.md)
-- [Acceptance Criteria Matrix](docs/ACCEPTANCE_CRITERIA.md)
-- [Release Roadmap](docs/RELEASE_ROADMAP.md)
-- [Week 1 Verification Report](docs/WEEK_01_VERIFICATION.md)
+Start at the [CivicPulse Documentation Hub](docs/README.md) or browse directly:
 
-### Upcoming Formal Documentation Suite Inventory
+- **Governance & Control:** [Document Control Standard](docs/governance/DOCUMENT_CONTROL.md) | [Controlled Document Register](docs/governance/DOCUMENT_REGISTER.md) | [Documentation Changelog](docs/governance/CHANGELOG.md)
+- **Engineering & Design:** [Project Overview](docs/PROJECT_OVERVIEW.md) | [Requirements Traceability](docs/REQUIREMENTS.md) | [System Architecture](docs/ARCHITECTURE.md) | [Preliminary Warehouse Design](docs/WAREHOUSE_DESIGN.md) | [Data Quality Rules & Reason Codes](docs/DATA_QUALITY_RULES.md) | [Proposed Metric Definitions](docs/METRIC_DEFINITIONS.md)
+- **Collaboration & Verification:** [Client Clarification Questions](docs/CLIENT_QUESTIONS.md) | [Client Decisions Register](docs/CLIENT_DECISIONS.md) | [Team Collaboration Workflow](docs/TEAM_WORKFLOW.md) | [Acceptance Criteria Matrix](docs/ACCEPTANCE_CRITERIA.md) | [Release Roadmap](docs/RELEASE_ROADMAP.md) | [Week 1 Verification Report](docs/WEEK_01_VERIFICATION.md)
 
-| Document ID | Formal Document | Current Week 1 Draft Basis | Status |
+### Controlled Documentation Suite Inventory (`v0.1`, Offline Vault)
+
+Stored outside public Git in `CivicPulse_Confidential/documentation/week-01/` (`Not for public GitHub`; **zero documents marked `APPROVED` without formal sign-off**):
+
+| Document ID | Formal Document | Related Public Summary | Revision & Status |
 | --- | --- | --- | --- |
-| `CP-P1-SDD-001` | System Design Document | `docs/ARCHITECTURE.md`, `docs/WAREHOUSE_DESIGN.md`, `docs/DATA_QUALITY_RULES.md` | Pending formal deliverable |
-| `CP-P1-RRM-001` | Roles and Responsibility Matrix | `docs/TEAM_WORKFLOW.md` | Confirmed via PR `#3` (10 Dec 2026) |
-| `CP-P1-CCR-001` | Client Clarification Register | `docs/CLIENT_QUESTIONS.md` | Pending client submission |
-| `CP-P1-IVR-001` | Infrastructure Verification Report | `docs/WEEK_01_VERIFICATION.md` | Week 1 technical checks updated (10 Dec 2026) |
-| `CP-P1-MOM-001` | Minutes of Meeting | *Not yet created* | Pending actual team/client meetings |
-| `CP-P1-DLG-001` | Decision Log | `docs/CLIENT_DECISIONS.md` | Active (migration & team split recorded; client replies pending) |
-| `CP-P1-WPR-001` | Weekly Progress Report | *Separate deliverable* | Pending Week 1 closure |
+| `CP-P1-SDD-001` | System Design Document (`6` pp.) | `docs/ARCHITECTURE.md`, `docs/WAREHOUSE_DESIGN.md`, `docs/DATA_QUALITY_RULES.md` | `v0.1` — `DRAFT` (Pending Day 7 approval) |
+| `CP-P1-RRM-001` | Roles and Responsibility Matrix (`2` pp.) | `docs/TEAM_WORKFLOW.md` | `v0.1` — `DRAFT` (Updated in Markdown for `PR #3`) |
+| `CP-P1-CCR-001` | Client Clarification Register (`3` pp.) | `docs/CLIENT_QUESTIONS.md` | `v0.1` — `DRAFT` (Pending client submission/reply) |
+| `CP-P1-IVR-001` | Infrastructure Verification Report (`3` pp.) | `docs/WEEK_01_VERIFICATION.md` | `v0.1` — `DRAFT` (Evidence verified cleanly on `main`) |
+| `CP-P1-MOM-001` | Minutes of Meeting (`2` pp.) | *Restricted template offline* | `v0.1` — `DRAFT` *(Template — not recorded)* |
+| `CP-P1-DLG-001` | Decision Log (`3` pp.) | `docs/CLIENT_DECISIONS.md` | `v0.1` — `DRAFT` (`GD-01`..`GD-04` tracked) |
+| `CP-P1-WPR-001` | Weekly Progress Report (`2` pp.) | `docs/RELEASE_ROADMAP.md`, `docs/WEEK_01_VERIFICATION.md` | `v0.1` — `DRAFT` (Pending Week 1 sign-offs) |

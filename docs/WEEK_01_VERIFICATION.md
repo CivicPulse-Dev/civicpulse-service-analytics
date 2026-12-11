@@ -1,9 +1,9 @@
 # Week 1 Verification Report — CivicPulse (Release v1.0.0)
 
-**Date:** 10 December 2026 (Week 1, Day 6; Week 1 deadline: 11 December 2026)  
-**Branch:** `main` (`2b7fa11`, merged PR `#2` from `task/week1-project-setup`) — post-merge verification record on `docs/week1-post-merge-verification`  
-**Canonical Repository:** `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (`origin`; **Public**, `main` branch protection active)  
-**Final Verdict:** **`PASS WITH CONDITIONS`**
+- **Date:** 11 December 2026 (Week 1, Day 7 — Week 1 deadline)
+- **Branch:** `main` (`2b7fa11`, merged PR `#2`) + controlled documentation & governance sync on `docs/week1-post-merge-verification` (`PR #4`)
+- **Canonical Repository:** `https://github.com/CivicPulse-Dev/civicpulse-service-analytics` (`origin`; **Public**, `main` branch protection active)
+- **Final Verdict:** **`PASS WITH CONDITIONS`**
 
 ---
 
@@ -12,9 +12,9 @@
 The Week 1 engineering foundation for **CivicPulse Phase 1: Data Foundation and Service Analytics** has been established, verified in both local Python `3.11.15` and Docker (`Python 3.11.18`), migrated from `imtherealsd/civicpulse-service-analytics` (`legacy-origin`) to `CivicPulse-Dev/civicpulse-service-analytics` (`origin`), published as a **Public** repository with active `main` branch protection, and **merged into `main` (`2b7fa11`)** via refreshed **PR `#2`** after independent review and approval by `@Gkulatheja`.
 
 **Historical baseline (8 December 2026, `imtherealsd`):** Initial Week 1 pipeline stub, `pytest` suite (`7 passed`), CI workflow (`4` green `CivicPulse CI` runs), and original PR `#1` were created on `imtherealsd/civicpulse-service-analytics`.  
-**Current status (10 December 2026, `CivicPulse-Dev`):** PR `#1` cleanly superseded (`Closed`), PR `#3` (`5291c1b`) merged and approved (`#pullrequestreview-6283733033`) confirming the 3-member role split, PR `#2` approved by `@Gkulatheja` and merged into `main` (`2b7fa11`), `main` branch protection enabled (`1` approval + `verify`), post-merge `CivicPulse CI` on `main` (`48596177268`) passed, and post-merge local `.venv` (`7 passed`) + Docker `civicpulse:dev` (`7 passed`) checks all passed on `main`.
+**Current status (10–11 December 2026, `CivicPulse-Dev`):** PR `#1` cleanly superseded (`Closed`), PR `#3` (`5291c1b`) merged and approved (`#pullrequestreview-6283733033`) confirming the 3-member call role split, PR `#2` approved by `@Gkulatheja` and merged into `main` (`2b7fa11`), `main` branch protection enabled (`1` approval + `verify`), post-merge `CivicPulse CI` on `main` (`48596177268`) passed, `7` controlled `v0.1` PDF deliverables (`CivicPulse_Week1_Professional_Documentation.zip`) integrated into the offline confidential vault with `docs/governance/` controls staged on `PR #4`, and post-merge local `.venv` (`7 passed`) + Docker `civicpulse:dev` (`7 passed`) checks passed.
 
-This verification remains **`PASS WITH CONDITIONS`** for Week 1 closure only because of external/workflow items: (a) **`make pipeline`** is `NOT TESTED` locally on Windows (GNU `make` is not installed); and (b) **overdue Day 3 client questions (`Q1`–`Q13`), Day 7 design approval (`WAREHOUSE_DESIGN.md`, `DATA_QUALITY_RULES.md`), and LogicVeda workspace URL/submission updates** remain manual actions.
+This verification remains **`PASS WITH CONDITIONS`** for official Week 1 closure because of open review/external governance gates: (a) **`make pipeline`** is `NOT TESTED` locally on Windows (GNU `make` is not installed); and (b) **PR `#4` review/merge, `@sulavthakuri43` individual role confirmation, overdue Day 3 client questions (`Q1`–`Q13`), Day 7 design approval (`CP-P1-SDD-001` / `WAREHOUSE_DESIGN.md` / `DATA_QUALITY_RULES.md`), and LogicVeda workspace URL/submission updates** remain manual actions.
 
 ---
 
@@ -40,7 +40,8 @@ Original client source files (`VidarbhaUrja-BRD-v1.0.pdf`, `VUVL_report_formats.
 - **Pipeline Stub & Placeholders:** `pipeline/__init__.py`, `pipeline/__main__.py`, `pipeline/config.py`, `pipeline/ingest.py`, `pipeline/validate.py`
 - **Reserved Module Placeholders:** `sql/README.md`, `sql/schema/.gitkeep`, `sql/transformations/.gitkeep`, `sql/views/.gitkeep`, `metrics/README.md`, `dashboard/README.md`, `notebooks/README.md`, `reports/README.md`, `data/{raw,clean,quarantine,warehouse}/.gitkeep`
 - **Tests & Synthetic Fixtures:** `tests/test_pipeline.py`, `tests/fixtures/sample_dockets_synthetic.csv`
-- **Documentation (`docs/`):** `PROJECT_OVERVIEW.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `WAREHOUSE_DESIGN.md`, `DATA_QUALITY_RULES.md`, `METRIC_DEFINITIONS.md`, `CLIENT_QUESTIONS.md`, `CLIENT_DECISIONS.md`, `TEAM_WORKFLOW.md`, `ACCEPTANCE_CRITERIA.md`, `RELEASE_ROADMAP.md`, `WEEK_01_VERIFICATION.md`
+- **Documentation (`docs/`):** `README.md`, `PROJECT_OVERVIEW.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `WAREHOUSE_DESIGN.md`, `DATA_QUALITY_RULES.md`, `METRIC_DEFINITIONS.md`, `CLIENT_QUESTIONS.md`, `CLIENT_DECISIONS.md`, `TEAM_WORKFLOW.md`, `ACCEPTANCE_CRITERIA.md`, `RELEASE_ROADMAP.md`, `WEEK_01_VERIFICATION.md`, plus `governance/DOCUMENT_CONTROL.md`, `governance/DOCUMENT_REGISTER.md`, and `governance/CHANGELOG.md`
+- **Offline Confidential Vault (`CivicPulse_Confidential/` outside Git):** `7` controlled `v0.1` PDF deliverables (`CP-P1-SDD-001`..`CP-P1-WPR-001`, `11 Dec 2026`), `client-resources/`, `historical-records/`, and `approvals/` placeholder.
 
 ---
 
@@ -102,7 +103,7 @@ git status
 | `python -m pytest -q` (local `.venv`) | **PASS** | `7 passed` (`exit 0`, zero confidential data required) |
 | `docker build -t civicpulse:dev .` | **PASS** | Built `civicpulse:dev` on `python:3.11-slim` (`15.05kB` context; zero `.pdf`/`.zip`/`.csv`/secrets in `/app`; `exit 0`) |
 | `docker run --rm civicpulse:dev` | **PASS** | Container `Python 3.11.18`, non-root `uid=999(civicpulse)`, pipeline stub succeeded (`exit 0`) |
-| Containerized `pytest` (`docker run ... python -m pytest -v`) | **PASS** | `7 passed in 2.82s` with `./tests` mounted read-only (`exit 0`) |
+| Containerized `pytest` (`docker run ... python -m pytest -v`) | **PASS** | `7 passed` with `./tests` mounted read-only (`5.46s` on post-merge `main` `2b7fa11`; `exit 0`) |
 | Confidential exclusion check (`git check-ignore`, `git log --stat`, secret scan) | **PASS** | BRD PDF, report-formats PDF, dockets `.zip`, `.venv/`, `.csv`, `.parquet`, `.duckdb`, `.env` matched `.gitignore`; `0` secret/mobile hits; `0` sensitive blobs in Git history |
 | `make pipeline` | **NOT TESTED** | `make` binary not installed on Windows (`Makefile` inspected; native Python command works) |
 | Historical baseline CI (`imtherealsd`, 8 Dec 2026) | **HISTORICAL PASS** | `4` green `CivicPulse CI` runs observed on `imtherealsd/civicpulse-service-analytics` PR `#1` before migration |

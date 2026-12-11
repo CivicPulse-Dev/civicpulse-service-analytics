@@ -14,12 +14,14 @@ Read-only inspection of the supplied archive confirmed:
 ## 2. Raw-to-Clean Transformation Flow
 
 1. **Raw Registration (`data/raw/`):** Read monthly CSVs without modifying source files (BRD Annexure A.2). Compute SHA-256 file hash and log load start in `ops_pipeline_runs`.
-2. **PII Stripping:** Immediately drop `CONSUMER_NAME` and `CONTACT` prior to writing any clean or quarantine Parquet artifact (BRD Annexure A.3). Retain only `docket_no`, `source_file`, and `source_row_number` for audit traceability.
+2. **PII Stripping & Sanitization:** Immediately drop `CONSUMER_NAME` and `CONTACT` and sanitize raw free-text/reason details prior to writing any clean Parquet, quarantine Parquet, or log artifact (BRD Annexure A.3; `CP-P1-SDD-001` §7.3). Retain only `docket_no`, `source_file`, and `source_row_number` in restricted audit outputs. Keep row-level datasets and DuckDB files outside public Git (*PII-free does not automatically mean non-confidential*).
 3. **Parsing & Normalization:** Parse `LOGGED_AT` and `CLOSED_AT` across the three observed timestamp formats (`DD-MM-YYYY HH:MM`, `DD/MM/YY HH:MM AM/PM`, ISO-8601 `YYYY-MM-DDTHH:MM:SS`). Standardize casing/spelling for `NATURE`, `SUBDIVISION`, `STATUS`, and `CONS_CAT` per confirmed mappings.
 4. **Validation & Disposition:** Run Pandera checks ([DATA_QUALITY_RULES.md](DATA_QUALITY_RULES.md)). Valid rows proceed to `data/clean/`; failing, test, out-of-scope, or duplicate rows are routed to `data/quarantine/` with explicit reason codes so `rows_read == rows_loaded + rows_set_aside` holds for every file (`R6`, `AC-01`).
 5. **Warehouse Load (DuckDB over Parquet):** SQL scripts under `sql/schema/` and `sql/transformations/` build dimensions, facts, and daily snapshots in `data/warehouse/civicpulse.duckdb`.
 
-## 3. Proposed DuckDB Tables (BRD R8, R9)
+## 3. Proposed DuckDB Tables (BRD R8, R9; Reconciled with `CP-P1-SDD-001`)
+
+> **Design build & key rules (`CP-P1-SDD-001` §5):** Use stable canonical keys and build all dimension tables before dependent fact tables; confirm event relationship cardinality (`1:N`) and cross-file duplicate behavior prior to Week 2 execution.
 
 ### 3.1 Dimension Tables
 
@@ -54,7 +56,7 @@ Read-only inspection of the supplied archive confirmed:
   - `day_of_week` (`INTEGER`), `is_weekend` (`BOOLEAN`), `is_monsoon_season` (`BOOLEAN` — Jun–Sep flag)
 
 #### `dim_feeder` (Proposed)
-- **Grain:** 1 row per canonical feeder code (e.g., `F-BUT-01`, `F-DHA-01`) plus `UNKNOWN` for blank feeder records.
+- **Grain:** 1 row per canonical feeder code (e.g., `F-BUT-01`, `F-DHA-01`) plus `UNKNOWN` for blank feeder records. **Critical rule:** `UNKNOWN` must **never** treat all missing feeder codes as one shared fault event (`Q2`).
 - **Primary Key:** `feeder_key` (`VARCHAR`, PK).
 - **Proposed Columns:** `feeder_key`, `feeder_code`, `subdivision_key` (FK -> `dim_subdivision`, derived if 1:1).
 
@@ -98,5 +100,5 @@ Read-only inspection of the supplied archive confirmed:
 ## 4. Idempotency & Out-of-Order Monthly Loading Strategy (BRD R1, R2, R23)
 
 - **Order-independent monthly loading (`R1`):** Each monthly file writes a self-contained partition keyed by `source_file` / `logged_year_month` before running warehouse SQL rebuilds. Loading `2026_07` before `2025_11` produces the exact same final state.
-- **Idempotency (`R2`, `AC-02`):** `ops_pipeline_runs` tracks `file_sha256`. Reloading an identical file skips duplicate row insertion (`rows_loaded_delta = 0`) and records an idempotent no-op run, or atomically replaces only that file's partition when an authorized corrected file arrives (`R2` "lose no corrections").
+- **Idempotency & Corrected File Replacement (`R2`, `AC-02`, `CP-P1-SDD-001` §7.1):** `ops_pipeline_runs` tracks `file_sha256` alongside a deterministic partition/merge policy. Re-loading an identical file leaves business tables unchanged (recording a new operational log entry is allowed). When an authorized corrected monthly file arrives (`R2` *"lose no corrections"*), atomically replace affected partitions, recompute affected downstream facts, and preserve traceable version history.
 - **Statement stability (`R23`, `AC-06`):** Because BRD 11.1 assigns a docket to the month in which it was logged (`LOGGED_AT`), and monthly SoP statements evaluate a fixed reporting cut-off (confirm exact cut-off semantics with client in `Q8`), loading later months (e.g., October 2026) will not retroactively alter April 2026's historical monthly statement.

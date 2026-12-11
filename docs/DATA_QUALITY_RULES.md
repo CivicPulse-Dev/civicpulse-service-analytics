@@ -19,7 +19,7 @@ Read-only schema profiling across `VUVL_dockets_Nov25_Oct26.zip` (36,518 rows ac
 
 ## 2. Proposed Validation & Quarantine Rules (Pandera)
 
-Every source row enters validation and receives a deterministic disposition (`LOADED`, `LOADED_WITH_NORMALIZATION`, or `SET_ASIDE` in quarantine) so that `rows_read = rows_loaded + rows_set_aside` (`BRD R6`, `AC-01`). **No PII (`CONSUMER_NAME`, `CONTACT`) is written to quarantine outputs.**
+Every source row enters validation and receives **one deterministic terminal disposition** (`LOADED`, `LOADED_WITH_NORMALIZATION`, or `SET_ASIDE` in quarantine), even if multiple check reasons are recorded, so that `rows_read = rows_loaded + rows_set_aside` holds for every file (`BRD R6`, `AC-01`, `CP-P1-SDD-001` §6). On file-level `DQ_STRUCT_COLUMN_MISMATCH` rejection, explicitly account for all readable rows or log a file-level blocked count in `ops_pipeline_runs`. **No PII (`CONSUMER_NAME`, `CONTACT`) is written to quarantine outputs, and raw reason text is sanitized before persistence.**
 
 | Reason Code | Check Layer | Condition | Proposed Disposition | BRD Ref |
 | --- | --- | --- | --- | --- |

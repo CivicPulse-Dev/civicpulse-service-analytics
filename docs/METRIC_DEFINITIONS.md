@@ -10,6 +10,7 @@
 - **Clock basis:** 24 hours/day, 7 days/week starting at `LOGGED_AT` (BRD 11.2).
 - **Planned shutdown exclusion (R20):** Dockets logged during a confirmed planned feeder shutdown window are flagged (`is_planned_shutdown = TRUE`) and excluded from restoration compliance denominators (blocked until client supplies shutdown list).
 - **Precision (BRD 11.8):** Dashboard percentages formatted to **1 decimal place**; Monthly SoP statement percentages formatted to **2 decimal places** (e.g., `84.60`, `72.51` in `VUVL_report_formats.pdf` p. 2).
+- **Target vs. Measured Caveat (`CP-P1-SDD-001` §7.2):** The `<= 2s` dashboard filter latency requirement (`R27`) is an unmeasured design target until Week 3 benchmarks execute, and all unresolved business rules (`Q1`–`Q13`) remain explicit, configurable, and unapproved.
 
 ## 2. Restoration Standards (`VUVL_dockets_targets.csv`)
 

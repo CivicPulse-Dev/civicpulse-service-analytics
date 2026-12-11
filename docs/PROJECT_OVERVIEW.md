@@ -65,4 +65,4 @@ Release 1.0 must answer this question accurately, transparently, and reproducibl
 | Client planned shutdown list | **Missing / Blocked** | Promised by 28 Nov 2026 (BRD Section 14, p. 10) |
 | November 2026 monthly export | **Missing / Pending** | Expected 3 Dec 2026 (BRD Section 7.1 & 14) |
 | Confirmed client clarifications / team decisions | **Migration recorded; client replies pending** | Organization migration recorded in `CLIENT_DECISIONS.md`; client questions pending submission |
-| Formal documentation suite (`CP-P1-SDD-001` .. `CP-P1-WPR-001`) | **Planned / Inventory tracked** | Listed in `README.md`; formal deliverables scheduled separately |
+| Formal documentation suite (`CP-P1-SDD-001` .. `CP-P1-WPR-001`) | **`v0.1` (`7` PDFs) Verified Offline** | Stored in restricted vault (`CivicPulse_Confidential/documentation/week-01/`) and registered in `docs/governance/DOCUMENT_REGISTER.md` (`DRAFT` / pending sign-off) |
