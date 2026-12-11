@@ -9,7 +9,7 @@
 
 ## Acceptance Criteria Addressed
 
-- [ ] Criteria checked against `docs/ACCEPTANCE_CRITERIA.md`
+- [ ] Criteria checked against `docs/requirements/ACCEPTANCE_CRITERIA.md`
 
 ## Tests Performed
 

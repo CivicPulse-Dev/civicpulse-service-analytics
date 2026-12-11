@@ -6,4 +6,4 @@ Planned Week 2-3 SQL layers for DuckDB over Parquet:
 - `transformations/`: Documented SQL transformations building clean warehouse models from Parquet staging.
 - `views/`: Analytical and regulatory reporting views (Weekly Docket Position, Monthly Standards of Performance statement).
 
-Not implemented in Week 1; see [WAREHOUSE_DESIGN.md](../docs/WAREHOUSE_DESIGN.md).
+Not implemented in Week 1; see [WAREHOUSE_DESIGN.md](../docs/design/WAREHOUSE_DESIGN.md).
