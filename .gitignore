@@ -14,18 +14,27 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Environment variables and secrets
+# Environment variables, keys, and secrets
 .env
 .env.*
 *.pem
 *.key
+*.p12
+*.pfx
+*credentials*.json
+.secrets/
 
-# Confidential client files and raw/derived data (must never be committed)
+# Confidential client files, archives, and raw/derived data (must never be committed)
 VidarbhaUrja-BRD-v1.0.pdf
 VUVL_report_formats.pdf
 VUVL_dockets_*.zip
 *.pdf
 *.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar
 
 # Data directories (keep structure markers only)
 data/raw/*
@@ -42,9 +51,10 @@ data/warehouse/*
 !tests/fixtures/*.csv
 *.parquet
 *.duckdb
-*.duckdb.wal
+*.duckdb.*
 *.db
 *.sqlite
+*.sqlite3
 
 # Logs and runtime outputs
 logs/

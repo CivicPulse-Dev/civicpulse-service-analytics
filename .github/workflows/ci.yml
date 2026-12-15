@@ -5,9 +5,21 @@ on:
     branches:
       - main
       - "task/**"
+      - "feat/**"
+      - "fix/**"
+      - "chore/**"
+      - "docs/**"
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
@@ -15,13 +27,14 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: "pip"
+          cache-dependency-path: requirements.txt
 
       - name: Install dependencies
         run: |
@@ -33,8 +46,18 @@ jobs:
           python --version
           python -m pip check
 
-      - name: Run Week 1 pipeline stub
+      - name: Run pipeline initialization check
         run: python -m pipeline
 
       - name: Run automated test suite
-        run: python -m pytest -q
+        run: python -m pytest -v
+
+      - name: Verify Docker build, non-root execution, and exclusions
+        run: |
+          docker build -t civicpulse:ci .
+          docker run --rm civicpulse:ci
+          container_uid="$(docker run --rm civicpulse:ci id -u)"
+          test "$container_uid" != "0"
+          leaked_files="$(docker run --rm civicpulse:ci find /app \( -name '*.pdf' -o -name '*.zip' -o -name '*.parquet' -o -name '*.duckdb' -o -name '*.duckdb.*' -o -name '*.db' -o -name '*.sqlite*' -o -name '.env' -o -name '.env.*' -o \( -name '*.csv' ! -path '*/fixtures/*' \) \))"
+          test -z "$leaked_files"
+          docker run --rm -v "${{ github.workspace }}/tests:/app/tests:ro" civicpulse:ci python -m pytest -v
