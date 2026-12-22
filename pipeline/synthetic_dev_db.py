@@ -13,6 +13,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
@@ -29,6 +32,19 @@ from pipeline.warehouse import (
 DEFAULT_DEV_DB_RELATIVE = Path("data") / "warehouse" / "civicpulse_synthetic_dev.duckdb"
 DEFAULT_SYNTHETIC_CUTOFF = "2026-07-31 23:59:59"
 DEFAULT_TARGETS_RELATIVE = Path("tests") / "fixtures" / "sample_targets_synthetic.csv"
+SYNTHETIC_LOAD_BATCH_ID = "run_synthetic_dev_v1"
+SYNTHETIC_MARKER_KEY = "civicpulse_synthetic_dev_db"
+RESERVED_PRODUCTION_DB_NAMES: frozenset[str] = frozenset(
+    {
+        "civicpulse.duckdb",
+        "civicpulse_prod.duckdb",
+        "civicpulse_warehouse.duckdb",
+    }
+)
+
+
+class SyntheticDatabaseError(RuntimeError):
+    """Raised when synthetic database generation violates target safety or overwrite guards."""
 
 # Provisional subdivision overrides used strictly in the synthetic dev DB so
 # URBAN vs RURAL vs OPEN dashboard filters can all be exercised safely.
@@ -105,7 +121,7 @@ def build_synthetic_upstream_dockets() -> pd.DataFrame:
                 "audit_flags": flags,
                 "source_file": f"SYNTHETIC_VUVL_{ym.replace('-', '_')}.csv",
                 "source_row_number": idx,
-                "load_batch_id": "run_synthetic_dev_v1",
+                "load_batch_id": SYNTHETIC_LOAD_BATCH_ID,
             }
         )
 
@@ -116,28 +132,122 @@ def build_synthetic_upstream_dockets() -> pd.DataFrame:
     return df
 
 
+def _validate_target_path(target_db: Path, paths: WorkspacePaths) -> None:
+    """Reject reserved production/client DB paths and directory targets."""
+    reserved_canonical = (paths.warehouse_dir / "civicpulse.duckdb").resolve()
+    if target_db == reserved_canonical or target_db.name.lower() in RESERVED_PRODUCTION_DB_NAMES:
+        raise SyntheticDatabaseError(
+            f"Refusing to target reserved CivicPulse production/client database path '{target_db}'."
+        )
+    if target_db.exists() and target_db.is_dir():
+        raise SyntheticDatabaseError(
+            f"Target path '{target_db}' is a directory, not a DuckDB file."
+        )
+
+
+def is_verified_synthetic_dev_database(db_path: Path) -> bool:
+    """Positively identify an existing DuckDB file as a synthetic development database."""
+    if not db_path.is_file() or db_path.stat().st_size == 0:
+        return False
+    conn: duckdb.DuckDBPyConnection | None = None
+    try:
+        conn = duckdb.connect(str(db_path), read_only=True)
+        tables = {
+            str(r[0])
+            for r in conn.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"
+            ).fetchall()
+        }
+        if not {"fct_dockets", "ops_rule_config"}.issubset(tables):
+            return False
+
+        if "_synthetic_dev_metadata" in tables:
+            meta_cnt = conn.execute(
+                """
+                SELECT COUNT(*)
+                FROM _synthetic_dev_metadata
+                WHERE marker_key = ?
+                  AND generator_module = 'pipeline.synthetic_dev_db'
+                  AND batch_id = ?
+                """,
+                [SYNTHETIC_MARKER_KEY, SYNTHETIC_LOAD_BATCH_ID],
+            ).fetchone()[0]
+            if int(meta_cnt or 0) != 1:
+                return False
+
+        counts = conn.execute(
+            """
+            SELECT
+                COUNT(*) AS total_cnt,
+                SUM(
+                    CASE
+                        WHEN load_batch_id = ?
+                         AND docket_no LIKE 'SYN-DEV-%'
+                         AND source_file LIKE 'SYNTHETIC_VUVL_%'
+                            THEN 1
+                        ELSE 0
+                    END
+                ) AS synthetic_cnt
+            FROM fct_dockets
+            """,
+            [SYNTHETIC_LOAD_BATCH_ID],
+        ).fetchone()
+        total_cnt = int(counts[0] or 0)
+        synthetic_cnt = int(counts[1] or 0)
+        return total_cnt > 0 and synthetic_cnt == total_cnt
+    except Exception:
+        return False
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _cleanup_temp_artifacts(tmp_db: Path) -> None:
+    """Remove only temporary build files created during a failed/aborted generation."""
+    tmp_wal = tmp_db.with_name(f"{tmp_db.name}.wal")
+    for candidate in (tmp_wal, tmp_db):
+        if candidate.exists():
+            candidate.unlink()
+
+
 def generate_synthetic_dev_database(
     output_db_path: Path | None = None,
     *,
     project_root: Path | None = None,
     as_of_cutoff: str = DEFAULT_SYNTHETIC_CUTOFF,
+    overwrite: bool = False,
 ) -> tuple[Path, WarehouseBuildResult]:
-    """Generate/rebuild an isolated synthetic DuckDB development warehouse."""
+    """Safely build an isolated synthetic DuckDB development warehouse via temp-file swap."""
     paths = WorkspacePaths.from_root(project_root)
     target_db = (output_db_path or (paths.project_root / DEFAULT_DEV_DB_RELATIVE)).resolve()
+    _validate_target_path(target_db, paths)
+
+    target_wal = target_db.with_name(f"{target_db.name}.wal")
+    replacing_existing = target_db.exists()
+    if replacing_existing:
+        if not is_verified_synthetic_dev_database(target_db):
+            raise SyntheticDatabaseError(
+                f"Refusing to overwrite '{target_db}': file is not positively identified as a "
+                "CivicPulse synthetic development database."
+            )
+        if not overwrite:
+            raise SyntheticDatabaseError(
+                f"Synthetic development database already exists at '{target_db}'. "
+                "Pass overwrite=True (or --overwrite) to replace it."
+            )
+    elif target_wal.exists():
+        raise SyntheticDatabaseError(
+            f"Refusing to write '{target_db}': orphaned WAL file exists at '{target_wal}'."
+        )
+
     target_db.parent.mkdir(parents=True, exist_ok=True)
-    if target_db.exists():
-        target_db.unlink()
-
-    wal_file = target_db.with_name(f"{target_db.name}.wal")
-    if wal_file.exists():
-        wal_file.unlink()
-
     targets_path = paths.project_root / DEFAULT_TARGETS_RELATIVE
     upstream_df = build_synthetic_upstream_dockets()
 
-    conn = duckdb.connect(str(target_db))
+    tmp_db = target_db.with_name(f".{target_db.stem}.{uuid.uuid4().hex}.tmp.duckdb")
+    conn: duckdb.DuckDBPyConnection | None = None
     try:
+        conn = duckdb.connect(str(tmp_db))
         conn.execute(
             """
             CREATE TABLE fct_dockets (
@@ -173,8 +283,46 @@ def generate_synthetic_dev_database(
             ),
             project_root=paths.project_root,
         )
-    finally:
+
+        conn.execute(
+            """
+            CREATE TABLE _synthetic_dev_metadata (
+                marker_key VARCHAR PRIMARY KEY,
+                generator_module VARCHAR NOT NULL,
+                batch_id VARCHAR NOT NULL,
+                created_utc TIMESTAMP NOT NULL
+            );
+            """
+        )
+        conn.execute(
+            "INSERT INTO _synthetic_dev_metadata VALUES (?, ?, ?, ?)",
+            [
+                SYNTHETIC_MARKER_KEY,
+                "pipeline.synthetic_dev_db",
+                SYNTHETIC_LOAD_BATCH_ID,
+                datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0),
+            ],
+        )
         conn.close()
+        conn = None
+
+        if not is_verified_synthetic_dev_database(tmp_db):
+            raise SyntheticDatabaseError(
+                f"Generated temporary database '{tmp_db}' failed synthetic verification."
+            )
+        tmp_wal = tmp_db.with_name(f"{tmp_db.name}.wal")
+        if tmp_wal.exists():
+            tmp_wal.unlink()
+
+        if replacing_existing and target_wal.exists():
+            target_wal.unlink()
+        os.replace(tmp_db, target_db)
+    except Exception:
+        if conn is not None:
+            conn.close()
+            conn = None
+        _cleanup_temp_artifacts(tmp_db)
+        raise
 
     return (
         target_db,
@@ -211,16 +359,30 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_SYNTHETIC_CUTOFF,
         help="Explicit as-of reporting cutoff timestamp (YYYY-MM-DD HH:MM:SS).",
     )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        default=False,
+        help="Explicitly authorize replacing an existing verified synthetic dev database.",
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run synthetic development database generation CLI."""
+    import sys
+
     args = build_parser().parse_args(list(argv) if argv is not None else None)
-    db_path, result = generate_synthetic_dev_database(
-        output_db_path=args.output,
-        as_of_cutoff=args.cutoff,
-    )
+    try:
+        db_path, result = generate_synthetic_dev_database(
+            output_db_path=args.output,
+            as_of_cutoff=args.cutoff,
+            overwrite=args.overwrite,
+        )
+    except SyntheticDatabaseError as exc:
+        print(f"[SYNTHETIC_DEV_DB][BLOCKED] {exc}", file=sys.stderr)
+        return 1
+
     print(f"[SYNTHETIC_DEV_DB] Created {db_path}")
     print(
         f"cutoff={result.as_of_cutoff_ts} | upstream={result.upstream_dockets_read} | "

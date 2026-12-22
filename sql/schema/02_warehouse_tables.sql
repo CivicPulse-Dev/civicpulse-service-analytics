@@ -4,7 +4,7 @@
 -- Grain:
 --   - fct_feeder_events:          1 row per grouped NO SUPPLY feeder fault event
 --   - fct_dockets_enriched:       1 row per deduplicated in-scope docket_no
---   - agg_daily_docket_position:  1 row per (date_key, subdivision_key, nature_canonical)
+--   - agg_daily_docket_position:  1 row per (date_key, subdivision_key, effective_area_class, nature_canonical)
 -- Upstream Dependencies:
 --   - Ingestion-owned table: fct_dockets (MUST exist prior to warehouse build)
 --   - Dimension & config tables in sql/schema/01_dimensions.sql
@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS fct_dockets_enriched (
 CREATE TABLE IF NOT EXISTS agg_daily_docket_position (
     date_key DATE NOT NULL REFERENCES dim_calendar(date_key),
     subdivision_key VARCHAR NOT NULL REFERENCES dim_subdivision(subdivision_key),
+    effective_area_class VARCHAR NOT NULL CHECK (effective_area_class IN ('URBAN', 'RURAL', 'OPEN', 'UNALLOCATED')),
     nature_canonical VARCHAR NOT NULL,
     opened_count BIGINT NOT NULL,
     closed_count BIGINT NOT NULL,
@@ -80,5 +81,5 @@ CREATE TABLE IF NOT EXISTS agg_daily_docket_position (
     avg_open_age_hours DOUBLE,
     max_open_age_hours DOUBLE,
     as_of_cutoff_ts TIMESTAMP NOT NULL,
-    PRIMARY KEY (date_key, subdivision_key, nature_canonical)
+    PRIMARY KEY (date_key, subdivision_key, effective_area_class, nature_canonical)
 );

@@ -182,3 +182,150 @@ def test_weekly_stock_flow_daily_age_bands_and_urban_rural_ranking() -> None:
     assert "feeder_cluster_gap_minutes" in get_feeder_event_rule_config(conn)
     assert len(query_feeder_events(conn, subdivision_key="HINGNA")) == 2
     conn.close()
+
+
+def test_sla_denominator_reconciliation_across_sql_and_python() -> None:
+    """Explicitly reconcile received, eligible, closed, open, unknown, and shutdown denominators."""
+    rows = [
+        # Eligible RURAL (HINGNA): 1 within_std, 1 late, 1 open_pending_evaluated -> eligible_received=3, closed=2
+        _row("E1", "2026-05-05 09:00:00", "2026-05-05 12:00:00", subdivision="HINGNA", feeder="F-E1", row_num=1),
+        _row("E2", "2026-05-06 09:00:00", "2026-05-08 09:00:00", subdivision="HINGNA", feeder="F-E2", row_num=2),
+        _row("E3", "2026-05-07 09:00:00", None, subdivision="HINGNA", status="OPEN", feeder="F-E3", row_num=3),
+        # Unknown eligibility OPEN subdivision (SAONER, non-AG): 1 closed + 1 open -> unknown_eligibility=2
+        _row("UNK1", "2026-05-08 09:00:00", "2026-05-08 11:00:00", subdivision="SAONER", feeder="F-U1", row_num=4),
+        _row("UNK2", "2026-05-09 09:00:00", None, subdivision="SAONER", status="OPEN", feeder="F-U2", row_num=5),
+        # Confirmed planned shutdown in HINGNA -> excluded_shutdown=1
+        _row("SD1", "2026-05-10 10:30:00", "2026-05-10 11:30:00", subdivision="HINGNA", feeder="F-SD", row_num=6),
+    ]
+    shutdowns = pd.DataFrame(
+        [
+            {
+                "shutdown_id": "PS-DENOM-1",
+                "feeder_key": "F-SD",
+                "subdivision_key": "HINGNA",
+                "shutdown_start_ts": "2026-05-10 10:00:00",
+                "shutdown_end_ts": "2026-05-10 12:00:00",
+                "source_reference": "SYNTHETIC_SHUTDOWN_DENOM",
+            }
+        ]
+    )
+    conn = _build_fixture_db(rows, as_of_cutoff="2026-05-31 23:59:59", planned_shutdown_df=shutdowns)
+
+    kpi = compute_docket_kpis(conn)
+    assert kpi["volume_received"] == 6
+    assert kpi["eligible_received_count"] == 3
+    assert kpi["evaluated_closed_count"] == 2
+    assert kpi["open_pending_evaluated_count"] == 1
+    assert kpi["open_pending_count"] == 2  # E3 (evaluated) + UNK2 (unknown eligibility)
+    assert kpi["within_std_count"] == 1
+    assert kpi["late_count"] == 1
+    assert kpi["unknown_eligibility_count"] == 2
+    assert kpi["excluded_shutdown_count"] == 1
+    assert (
+        kpi["eligible_received_count"] + kpi["unknown_eligibility_count"] + kpi["excluded_shutdown_count"]
+        == kpi["volume_received"]
+    )
+    assert kpi["eligible_received_count"] == kpi["evaluated_closed_count"] + kpi["open_pending_evaluated_count"]
+    assert kpi["evaluated_closed_count"] == kpi["within_std_count"] + kpi["late_count"]
+    assert kpi["pct_within_std_of_received"] == 33.3  # 1 / 3 * 100
+    assert kpi["pct_within_std_of_closed"] == 50.0    # 1 / 2 * 100
+
+    # Parity across SQL views vw_docket_kpi_summary, vw_subdivision_performance, and Python tables
+    vw_kpi = conn.execute(
+        "SELECT * FROM vw_docket_kpi_summary WHERE effective_area_class = 'RURAL' AND shift_change_variant = 'ALL_EVALUATED'"
+    ).fetchdf().iloc[0]
+    assert int(vw_kpi["eligible_received_count"]) == 3
+    assert int(vw_kpi["evaluated_closed_count"]) == 2
+    assert int(vw_kpi["excluded_shutdown_count"]) == 1
+    assert float(vw_kpi["pct_within_std_of_received"]) == 33.3
+    assert float(vw_kpi["pct_within_std_of_closed"]) == 50.0
+
+    area_rural = compute_urban_rural_comparison(conn).set_index("effective_area_class").loc["RURAL"]
+    assert int(area_rural["eligible_received_count"]) == 3
+    assert int(area_rural["evaluated_closed_count"]) == 2
+    assert float(area_rural["pct_within_std_of_closed"]) == 50.0
+
+    rank_hingna = compute_subdivision_ranking(conn).set_index("subdivision_key").loc["HINGNA"]
+    vw_hingna = conn.execute(
+        "SELECT * FROM vw_subdivision_performance WHERE subdivision_key = 'HINGNA'"
+    ).fetchdf().iloc[0]
+    assert int(rank_hingna["eligible_received_count"]) == int(vw_hingna["eligible_received_count"]) == 3
+    assert int(rank_hingna["evaluated_closed_count"]) == int(vw_hingna["evaluated_closed_count"]) == 2
+    assert float(rank_hingna["pct_within_std_of_closed"]) == float(vw_hingna["pct_within_std_of_closed"]) == 50.0
+
+    sop_may = compute_sop_monthly_statement(conn, month="2026-05").iloc[0]
+    assert int(sop_may["total_logged_in_scope"]) == 6
+    assert int(sop_may["received"]) == int(sop_may["eligible_received_count"]) == 3
+    assert int(sop_may["evaluated_closed_count"]) == 2
+    assert int(sop_may["unknown_eligibility"]) == 2
+    assert int(sop_may["excluded_shutdown"]) == 1
+    assert float(sop_may["pct_within_std"]) == 33.33
+
+    feeder_kpis = compute_feeder_event_summary(conn).set_index("subdivision_key")
+    assert int(feeder_kpis.loc["HINGNA", "eligible_event_count"]) == 3
+    assert int(feeder_kpis.loc["HINGNA", "evaluated_restored_event_count"]) == 2
+    assert int(feeder_kpis.loc["SAONER", "unknown_eligibility_event_count"]) == 2
+    conn.close()
+
+
+def test_daily_area_filter_ag_override_no_double_counting_and_partial_week_parity() -> None:
+    """Validate daily effective_area_class filtering (incl. AG_OVERRIDE), SQL/Python parity, and partial weeks."""
+    rows = [
+        # DHARAMPETH RES -> URBAN (open from Apr 13 through cutoff Apr 17 15:00)
+        _row("DU1", "2026-04-13 09:00:00", None, subdivision="DHARAMPETH", status="OPEN", cons_cat="RES", feeder="F-DU", row_num=1),
+        # DHARAMPETH AG -> RURAL via AG_OVERRIDE (same subdivision, closes Apr 15 11:00)
+        _row("DA1", "2026-04-13 10:00:00", "2026-04-15 11:00:00", subdivision="DHARAMPETH", cons_cat="AG", feeder="F-DA", row_num=2),
+        # KATOL AG -> RURAL via AG_OVERRIDE inside an OPEN subdivision (open across cutoff Apr 17)
+        _row("KA1", "2026-04-14 08:00:00", None, subdivision="KATOL", status="OPEN", cons_cat="AG", feeder="F-KA", row_num=3),
+        # Full week prior docket on Apr 10 (week ending Apr 12) so full vs partial week flags are both tested
+        _row("H0", "2026-04-10 09:00:00", None, subdivision="HINGNA", status="OPEN", cons_cat="RES", feeder="F-H0", row_num=4),
+    ]
+    conn = _build_fixture_db(
+        rows,
+        as_of_cutoff="2026-04-17 15:00:00",  # Friday mid-afternoon -> partial week for 2026-04-19!
+        subdivision_overrides={"DHARAMPETH": "URBAN"},
+    )
+
+    rural_trend = compute_daily_backlog_trend(conn, area_classes=["RURAL"]).set_index("date_key")
+    # Parity against direct SQL on fct_dockets_enriched for effective_area_class = 'RURAL'
+    assert int(rural_trend.loc[pd.Timestamp("2026-04-13"), "opened_count"]) == 1   # DA1 only (not DU1!)
+    assert int(rural_trend.loc[pd.Timestamp("2026-04-14"), "opened_count"]) == 1   # KA1 (AG override in KATOL)
+    assert int(rural_trend.loc[pd.Timestamp("2026-04-14"), "still_open_eod_count"]) == 3  # H0 + DA1 + KA1
+    assert int(rural_trend.loc[pd.Timestamp("2026-04-15"), "closed_count"]) == 1   # DA1 closed
+    assert int(rural_trend.loc[pd.Timestamp("2026-04-17"), "still_open_eod_count"]) == 2  # H0 + KA1
+
+    sql_rural_apr17 = conn.execute(
+        """
+        SELECT COUNT(*)
+        FROM fct_dockets_enriched
+        WHERE effective_area_class = 'RURAL'
+          AND logged_at_ts <= TIMESTAMP '2026-04-17 15:00:00'
+          AND (closed_at_ts IS NULL OR closed_at_ts > TIMESTAMP '2026-04-17 15:00:00')
+        """
+    ).fetchone()[0]
+    assert int(rural_trend.loc[pd.Timestamp("2026-04-17"), "still_open_eod_count"]) == int(sql_rural_apr17)
+
+    # Zero double counting: sum across disjoint effective_area_classes == unfiltered total for every day
+    all_trend = compute_daily_backlog_trend(conn).set_index("date_key")
+    urban_trend = compute_daily_backlog_trend(conn, area_classes=["URBAN"]).set_index("date_key")
+    combined_eod = rural_trend["still_open_eod_count"].add(urban_trend["still_open_eod_count"], fill_value=0)
+    assert (combined_eod == all_trend["still_open_eod_count"]).all()
+
+    # Weekly position preserves brought_fwd + logged - closed = pending even for split-area DHARAMPETH
+    weekly = compute_weekly_docket_position(conn)
+    assert (weekly["brought_fwd"] + weekly["logged"] - weekly["closed"] == weekly["pending"]).all()
+
+    full_wk = weekly[weekly["week_ending_date"] == pd.Timestamp("2026-04-12")].iloc[0]
+    assert bool(full_wk["is_partial_week"]) is False
+    assert pd.Timestamp(full_wk["effective_week_end_date"]) == pd.Timestamp("2026-04-12")
+    assert pd.Timestamp(full_wk["effective_reporting_cutoff_ts"]) == pd.Timestamp("2026-04-12 23:59:59")
+
+    part_wk = weekly[weekly["week_ending_date"] == pd.Timestamp("2026-04-19")]
+    assert not part_wk.empty
+    assert part_wk["is_partial_week"].all()
+    assert (part_wk["effective_week_end_date"] == pd.Timestamp("2026-04-17")).all()
+    assert (part_wk["effective_reporting_cutoff_ts"] == pd.Timestamp("2026-04-17 15:00:00")).all()
+    assert (part_wk["as_of_cutoff_ts"] == pd.Timestamp("2026-04-17 15:00:00")).all()
+    dhar_wk = part_wk[part_wk["subdivision_key"] == "DHARAMPETH"].iloc[0]
+    assert int(dhar_wk["logged"]) == 2 and int(dhar_wk["closed"]) == 1 and int(dhar_wk["pending"]) == 1
+    conn.close()

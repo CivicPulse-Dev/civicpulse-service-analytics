@@ -13,6 +13,12 @@
 --     shares never silently assume classifications for OPEN subdivisions.
 --   - Dashboard compliance percentages round to 1 decimal place (BRD 11.8);
 --     zero denominators yield NULL rather than 0.0.
+--   - Explicit SLA denominator reconciliation:
+--       volume_received = eligible_received_count + unknown_eligibility_count + excluded_shutdown_count
+--       eligible_received_count = evaluated_closed_count + open_pending_evaluated_count
+--       evaluated_closed_count  = within_std_count + late_count
+--       pct_within_std_of_received = within_std_count / eligible_received_count
+--       pct_within_std_of_closed   = within_std_count / evaluated_closed_count
 --   - EXCLUDING_SHIFT_CHANGE omits dockets where is_shift_change_close IS TRUE
 --     and leaves non-closed/verified rows evaluated cleanly.
 -- =============================================================================
@@ -36,6 +42,7 @@ SELECT
     effective_area_class,
     shift_change_variant,
     COUNT(*) AS volume_received,
+    SUM(CASE WHEN COALESCE(is_planned_shutdown, FALSE) = FALSE AND allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS eligible_received_count,
     SUM(CASE WHEN COALESCE(is_planned_shutdown, FALSE) = FALSE AND closed_at_ts IS NOT NULL AND allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS evaluated_closed_count,
     SUM(CASE WHEN COALESCE(is_planned_shutdown, FALSE) = FALSE AND closed_at_ts IS NULL AND allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS open_pending_evaluated_count,
     SUM(CASE WHEN sla_evaluation_status IN ('UNKNOWN_AREA_CLASS', 'UNKNOWN_TARGET_MISSING') THEN 1 ELSE 0 END) AS unknown_eligibility_count,
@@ -78,6 +85,9 @@ SELECT
     subdivision_key,
     effective_area_class,
     COUNT(*) AS volume_received,
+    SUM(CASE WHEN COALESCE(is_planned_shutdown, FALSE) = FALSE AND allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS eligible_received_count,
+    SUM(CASE WHEN COALESCE(is_planned_shutdown, FALSE) = FALSE AND closed_at_ts IS NOT NULL AND allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS evaluated_closed_count,
+    SUM(CASE WHEN COALESCE(is_planned_shutdown, FALSE) = FALSE AND closed_at_ts IS NULL AND allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS open_pending_evaluated_count,
     SUM(CASE WHEN COALESCE(is_planned_shutdown, FALSE) = FALSE AND closed_at_ts IS NULL THEN 1 ELSE 0 END) AS open_pending_count,
     SUM(CASE WHEN is_within_standard IS TRUE THEN 1 ELSE 0 END) AS within_std_count,
     SUM(CASE WHEN is_within_standard IS FALSE THEN 1 ELSE 0 END) AS late_count,
@@ -91,6 +101,14 @@ SELECT
         ),
         1
     ) AS pct_within_std_of_received,
+    ROUND(
+        100.0 * SUM(CASE WHEN is_within_standard IS TRUE THEN 1 ELSE 0 END)
+        / NULLIF(
+            SUM(CASE WHEN is_within_standard IS NOT NULL THEN 1 ELSE 0 END),
+            0
+        ),
+        1
+    ) AS pct_within_std_of_closed,
     ROUND(
         MEDIAN(CASE WHEN COALESCE(is_planned_shutdown, FALSE) = FALSE THEN restoration_hours END),
         2

@@ -10,6 +10,9 @@
 --   - Uses ISO calendar weeks from dim_calendar (Monday to Sunday).
 --   - brought_fwd equals EOD backlog on (week_start_date - 1 DAY), preserving the
 --     stock-flow identity: brought_fwd + logged - closed = pending.
+--   - Partial weeks expose `effective_week_end_date`, `effective_reporting_cutoff_ts`,
+--     `is_partial_week`, and global `as_of_cutoff_ts` so incomplete weeks are
+--     unmistakable in weekly stock-flow tables.
 -- =============================================================================
 
 CREATE OR REPLACE VIEW vw_weekly_docket_position AS
@@ -23,7 +26,15 @@ active_weeks AS (
     SELECT DISTINCT
         cal.week_start_date,
         LEAST(cal.week_ending_date, CAST(c.as_of_cutoff_ts AS DATE)) AS effective_week_end_date,
-        cal.week_ending_date
+        cal.week_ending_date,
+        LEAST(
+            CAST(cal.week_ending_date AS TIMESTAMP) + INTERVAL '23 hours 59 minutes 59 seconds',
+            c.as_of_cutoff_ts
+        ) AS effective_reporting_cutoff_ts,
+        c.as_of_cutoff_ts < (
+            CAST(cal.week_ending_date AS TIMESTAMP) + INTERVAL '23 hours 59 minutes 59 seconds'
+        ) AS is_partial_week,
+        c.as_of_cutoff_ts
     FROM dim_calendar AS cal
     CROSS JOIN cutoff AS c
     WHERE cal.date_key IN (SELECT DISTINCT date_key FROM agg_daily_docket_position)
@@ -33,6 +44,9 @@ week_subdiv_grid AS (
         aw.week_start_date,
         aw.effective_week_end_date,
         aw.week_ending_date,
+        aw.effective_reporting_cutoff_ts,
+        aw.is_partial_week,
+        aw.as_of_cutoff_ts,
         f.subdivision_key
     FROM active_weeks AS aw
     CROSS JOIN (SELECT DISTINCT subdivision_key FROM fct_dockets_enriched) AS f
@@ -87,6 +101,9 @@ SELECT
     g.week_start_date,
     g.week_ending_date,
     g.effective_week_end_date,
+    g.effective_reporting_cutoff_ts,
+    g.is_partial_week,
+    g.as_of_cutoff_ts,
     g.subdivision_key,
     COALESCE(b.brought_fwd, 0) AS brought_fwd,
     COALESCE(fl.logged, 0) AS logged,

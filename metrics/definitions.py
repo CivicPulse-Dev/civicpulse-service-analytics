@@ -104,20 +104,33 @@ METRIC_REGISTRY: dict[str, MetricDefinition] = {
     "M-07": MetricDefinition(
         metric_id="M-07",
         name="Share Closed Within Allowed Restoration Time",
-        numerator="100.0 * COUNT(is_within_standard IS TRUE)",
-        denominator="Dashboard: eligible received (non-shutdown & known allowed_hours) OR evaluated closed variant; Monthly Statement: received (within_std + late + pending)",
-        eligibility="Excludes confirmed planned shutdowns; excludes OPEN/UNALLOCATED area classes with NULL allowed_hours",
+        numerator="100.0 * within_std_count",
+        denominator=(
+            "pct_within_std_of_received uses eligible_received_count "
+            "(non-shutdown & known allowed_hours = within_std_count + late_count + open_pending_evaluated_count); "
+            "pct_within_std_of_closed uses evaluated_closed_count (= within_std_count + late_count); "
+            "Monthly Statement pct_within_std uses received (= eligible_received_count = within_std + late + pending)"
+        ),
+        eligibility=(
+            "Excludes confirmed planned shutdowns (excluded_shutdown_count) and OPEN/UNALLOCATED area classes "
+            "or missing standards (unknown_eligibility_count); reconciles: "
+            "volume_received = eligible_received_count + unknown_eligibility_count + excluded_shutdown_count"
+        ),
         null_handling="NULLIF(denominator, 0) returns None when eligible denominator is 0",
         unit="percent (%)",
         rounding_policy="1 decimal place for dashboard (BRD 11.8); 2 decimal places for Monthly SoP Statement (VUVL_report_formats.pdf p. 2)",
         confirmation_status="CONDITIONAL",
-        source_relation="fct_dockets_enriched / vw_sop_monthly_statement",
+        source_relation="fct_dockets_enriched / vw_docket_kpi_summary / vw_subdivision_performance / vw_sop_monthly_statement",
     ),
     "M-08": MetricDefinition(
         metric_id="M-08",
         name="Feeder-Fault Event Count & Restoration Duration",
         numerator="COUNT(event_id); duration EPOCH(event_restored_ts - first_docket_ts) / 3600.0 at CEIL(0.80 * docket_count) closed",
-        denominator="N/A (event count and quantiles); % events within std divides by evaluated events",
+        denominator=(
+            "pct_events_within_std uses eligible_event_count (known allowed_hours, including open_partial events); "
+            "pct_restored_events_within_std uses evaluated_restored_event_count (restored with known allowed_hours); "
+            "unknown_eligibility_event_count tracks OPEN/UNALLOCATED events"
+        ),
         eligibility="Non-UNKNOWN FEEDER NO SUPPLY dockets grouped by 30-min inter-arrival gap; excludes planned shutdowns; blank-feeder inference disabled",
         null_handling="Open/partial events (<80% closed) retain event_restored_ts = NULL and are omitted from duration quantiles",
         unit="events / hours / percent (%)",
@@ -216,8 +229,10 @@ def compute_docket_kpis(
         f"""
         SELECT
             COUNT(*) AS volume_received,
+            SUM(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS eligible_received_count,
             SUM(CASE WHEN f.closed_at_ts IS NOT NULL THEN 1 ELSE 0 END) AS total_closed_count,
             SUM(CASE WHEN f.closed_at_ts IS NULL AND COALESCE(f.is_planned_shutdown, FALSE) = FALSE THEN 1 ELSE 0 END) AS open_pending_count,
+            SUM(CASE WHEN f.closed_at_ts IS NULL AND COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS open_pending_evaluated_count,
             SUM(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.closed_at_ts IS NOT NULL AND f.allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS evaluated_closed_count,
             SUM(CASE WHEN f.sla_evaluation_status IN ('UNKNOWN_AREA_CLASS', 'UNKNOWN_TARGET_MISSING') THEN 1 ELSE 0 END) AS unknown_eligibility_count,
             SUM(CASE WHEN f.sla_evaluation_status = 'EXCLUDED_PLANNED_SHUTDOWN' THEN 1 ELSE 0 END) AS excluded_shutdown_count,
@@ -241,20 +256,22 @@ def compute_docket_kpis(
     return {
         "shift_change_mode": active_filters.shift_change_mode,
         "volume_received": int(row[0] or 0),
-        "total_closed_count": int(row[1] or 0),
-        "open_pending_count": int(row[2] or 0),
-        "evaluated_closed_count": int(row[3] or 0),
-        "unknown_eligibility_count": int(row[4] or 0),
-        "excluded_shutdown_count": int(row[5] or 0),
-        "provisional_shutdown_unchecked_count": int(row[6] or 0),
-        "shift_change_close_count": int(row[7] or 0),
-        "unverified_timestamp_close_count": int(row[8] or 0),
-        "within_std_count": int(row[9] or 0),
-        "late_count": int(row[10] or 0),
-        "pct_within_std_of_received": _round_or_none(row[11], 1),
-        "pct_within_std_of_closed": _round_or_none(row[12], 1),
-        "median_restoration_hours": _round_or_none(row[13], 2),
-        "p90_restoration_hours": _round_or_none(row[14], 2),
+        "eligible_received_count": int(row[1] or 0),
+        "total_closed_count": int(row[2] or 0),
+        "open_pending_count": int(row[3] or 0),
+        "open_pending_evaluated_count": int(row[4] or 0),
+        "evaluated_closed_count": int(row[5] or 0),
+        "unknown_eligibility_count": int(row[6] or 0),
+        "excluded_shutdown_count": int(row[7] or 0),
+        "provisional_shutdown_unchecked_count": int(row[8] or 0),
+        "shift_change_close_count": int(row[9] or 0),
+        "unverified_timestamp_close_count": int(row[10] or 0),
+        "within_std_count": int(row[11] or 0),
+        "late_count": int(row[12] or 0),
+        "pct_within_std_of_received": _round_or_none(row[13], 1),
+        "pct_within_std_of_closed": _round_or_none(row[14], 1),
+        "median_restoration_hours": _round_or_none(row[15], 2),
+        "p90_restoration_hours": _round_or_none(row[16], 2),
     }
 
 
@@ -271,6 +288,8 @@ def compute_urban_rural_comparison(
         SELECT
             f.effective_area_class,
             COUNT(*) AS volume_received,
+            SUM(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS eligible_received_count,
+            SUM(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.closed_at_ts IS NOT NULL AND f.allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS evaluated_closed_count,
             SUM(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.closed_at_ts IS NULL AND f.allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS open_pending_evaluated_count,
             SUM(CASE WHEN f.sla_evaluation_status IN ('UNKNOWN_AREA_CLASS', 'UNKNOWN_TARGET_MISSING') THEN 1 ELSE 0 END) AS unknown_eligibility_count,
             SUM(CASE WHEN f.sla_evaluation_status = 'EXCLUDED_PLANNED_SHUTDOWN' THEN 1 ELSE 0 END) AS excluded_shutdown_count,
@@ -281,6 +300,11 @@ def compute_urban_rural_comparison(
                 / NULLIF(SUM(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.allowed_hours IS NOT NULL THEN 1 ELSE 0 END), 0),
                 1
             ) AS pct_within_std_of_received,
+            ROUND(
+                100.0 * SUM(CASE WHEN f.is_within_standard IS TRUE THEN 1 ELSE 0 END)
+                / NULLIF(SUM(CASE WHEN f.is_within_standard IS NOT NULL THEN 1 ELSE 0 END), 0),
+                1
+            ) AS pct_within_std_of_closed,
             ROUND(
                 MEDIAN(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE THEN f.restoration_hours END),
                 2
@@ -312,6 +336,9 @@ def compute_subdivision_ranking(
             f.subdivision_key,
             f.effective_area_class,
             COUNT(*) AS volume_received,
+            SUM(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS eligible_received_count,
+            SUM(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.closed_at_ts IS NOT NULL AND f.allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS evaluated_closed_count,
+            SUM(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.closed_at_ts IS NULL AND f.allowed_hours IS NOT NULL THEN 1 ELSE 0 END) AS open_pending_evaluated_count,
             SUM(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.closed_at_ts IS NULL THEN 1 ELSE 0 END) AS open_pending_count,
             SUM(CASE WHEN f.is_within_standard IS TRUE THEN 1 ELSE 0 END) AS within_std_count,
             SUM(CASE WHEN f.is_within_standard IS FALSE THEN 1 ELSE 0 END) AS late_count,
@@ -322,6 +349,11 @@ def compute_subdivision_ranking(
                 / NULLIF(SUM(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE AND f.allowed_hours IS NOT NULL THEN 1 ELSE 0 END), 0),
                 1
             ) AS pct_within_std_of_received,
+            ROUND(
+                100.0 * SUM(CASE WHEN f.is_within_standard IS TRUE THEN 1 ELSE 0 END)
+                / NULLIF(SUM(CASE WHEN f.is_within_standard IS NOT NULL THEN 1 ELSE 0 END), 0),
+                1
+            ) AS pct_within_std_of_closed,
             ROUND(
                 MEDIAN(CASE WHEN COALESCE(f.is_planned_shutdown, FALSE) = FALSE THEN f.restoration_hours END),
                 2
@@ -345,6 +377,7 @@ def compute_daily_backlog_trend(
     end_date: date | str | None = None,
     subdivisions: Sequence[str] | None = None,
     natures: Sequence[str] | None = None,
+    area_classes: Sequence[str] | None = None,
 ) -> pd.DataFrame:
     """Return daily opened, closed, EOD backlog, beyond-standard, and provisional age bands."""
     clauses: list[str] = []
@@ -364,6 +397,11 @@ def compute_daily_backlog_trend(
         norms = [n.strip().upper() for n in natures if n.strip()]
         if norms:
             clauses.append(f"nature_canonical IN ({', '.join('?' for _ in norms)})")
+            params.extend(norms)
+    if area_classes:
+        norms = [a.strip().upper() for a in area_classes if a.strip()]
+        if norms:
+            clauses.append(f"effective_area_class IN ({', '.join('?' for _ in norms)})")
             params.extend(norms)
 
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
