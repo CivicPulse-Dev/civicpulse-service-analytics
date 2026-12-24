@@ -9,9 +9,16 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.append(str(ROOT))
 
-from metrics import compute_docket_kpis  # noqa: E402
+from metrics import QueryFilter, compute_docket_kpis  # noqa: E402
 
 DB_PATH = ROOT / "data" / "warehouse" / "civicpulse_synthetic_dev.duckdb"
+
+
+def options(conn, column):
+    """Return the sorted distinct values of one docket column."""
+    query = f"SELECT DISTINCT {column} FROM fct_dockets_enriched ORDER BY 1"
+    return [row[0] for row in conn.execute(query).fetchall()]
+
 
 st.set_page_config(page_title="CivicPulse", layout="wide")
 st.title("CivicPulse: Restoration Performance")
@@ -22,7 +29,30 @@ if not DB_PATH.exists():
     st.stop()
 
 with duckdb.connect(str(DB_PATH), read_only=True) as conn:
-    kpis = compute_docket_kpis(conn)
+    first, last = conn.execute(
+        "SELECT MIN(logged_date_key), MAX(logged_date_key) FROM fct_dockets_enriched"
+    ).fetchone()
+
+    st.sidebar.header("Filters")
+    dates = st.sidebar.date_input(
+        "Logged between", (first, last), min_value=first, max_value=last
+    )
+    natures = st.sidebar.multiselect("Category", options(conn, "nature_canonical"))
+    subdivisions = st.sidebar.multiselect(
+        "Subdivision", options(conn, "subdivision_key")
+    )
+
+    if len(dates) != 2:
+        st.info("Choose both a start date and an end date.")
+        st.stop()
+
+    filters = QueryFilter(
+        start_date=dates[0],
+        end_date=dates[1],
+        natures=natures,
+        subdivisions=subdivisions,
+    )
+    kpis = compute_docket_kpis(conn, filters)
 
 received, open_now, within = st.columns(3)
 received.metric("Dockets received", kpis["volume_received"])
