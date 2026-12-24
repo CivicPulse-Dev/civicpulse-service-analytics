@@ -1,5 +1,6 @@
 """CivicPulse operations dashboard (synthetic data for now)."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -11,7 +12,22 @@ sys.path.append(str(ROOT))
 
 from metrics import QueryFilter, compute_docket_kpis  # noqa: E402
 
-DB_PATH = ROOT / "data" / "warehouse" / "civicpulse_synthetic_dev.duckdb"
+DEFAULT_DB = ROOT / "data" / "warehouse" / "civicpulse_synthetic_dev.duckdb"
+DB_PATH = Path(os.environ.get("CIVICPULSE_DB", DEFAULT_DB))
+
+
+def check_database():
+    """Stop with a clear message if the database is unusable or empty."""
+    try:
+        with duckdb.connect(str(DB_PATH), read_only=True) as conn:
+            query = "SELECT COUNT(logged_date_key) FROM fct_dockets_enriched"
+            count = conn.execute(query).fetchone()[0]
+    except duckdb.Error:
+        st.error("The database is invalid or incomplete. Please rebuild it.")
+        st.stop()
+    if count == 0:
+        st.info("The database has no dockets yet.")
+        st.stop()
 
 
 def options(conn, column):
@@ -28,6 +44,7 @@ if not DB_PATH.exists():
     st.error("No database. Run: python -m pipeline.synthetic_dev_db")
     st.stop()
 
+check_database()
 with duckdb.connect(str(DB_PATH), read_only=True) as conn:
     first, last = conn.execute(
         "SELECT MIN(logged_date_key), MAX(logged_date_key) FROM fct_dockets_enriched"
