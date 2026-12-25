@@ -365,7 +365,7 @@ def compute_subdivision_ranking(
         FROM fct_dockets_enriched AS f
         {where_sql}
         GROUP BY f.subdivision_key, f.effective_area_class
-        ORDER BY pct_within_std_of_received ASC NULLS LAST, late_count DESC, f.subdivision_key
+        ORDER BY pct_within_std_of_received ASC NULLS LAST, late_count DESC, f.subdivision_key, f.effective_area_class
         """,
         params,
     ).fetchdf()
@@ -373,13 +373,37 @@ def compute_subdivision_ranking(
 
 def compute_daily_backlog_trend(
     conn: duckdb.DuckDBPyConnection,
-    start_date: date | str | None = None,
+    start_date: date | str | QueryFilter | None = None,
     end_date: date | str | None = None,
     subdivisions: Sequence[str] | None = None,
     natures: Sequence[str] | None = None,
     area_classes: Sequence[str] | None = None,
+    filters: QueryFilter | None = None,
 ) -> pd.DataFrame:
     """Return daily opened, closed, EOD backlog, beyond-standard, and provisional age bands."""
+    if isinstance(start_date, QueryFilter):
+        if filters is not None:
+            raise ValueError("Pass either positional `QueryFilter` or keyword `filters`, not both.")
+        filters = start_date
+        start_date = None
+
+    if filters is not None:
+        if filters.shift_change_mode != "ALL_EVALUATED":
+            raise ValueError(
+                "compute_daily_backlog_trend aggregates EOD open/closed flows and does not support "
+                f"shift_change_mode={filters.shift_change_mode!r}."
+            )
+        if filters.require_confirmed_shutdown_check:
+            raise ValueError(
+                "compute_daily_backlog_trend does not support require_confirmed_shutdown_check=True; "
+                "use fct_dockets_enriched KPIs or vw_docket_kpi_summary instead."
+            )
+        start_date = filters.start_date if start_date is None else start_date
+        end_date = filters.end_date if end_date is None else end_date
+        subdivisions = filters.subdivisions if subdivisions is None else subdivisions
+        natures = filters.natures if natures is None else natures
+        area_classes = filters.area_classes if area_classes is None else area_classes
+
     clauses: list[str] = []
     params: list[object] = []
     if start_date is not None:

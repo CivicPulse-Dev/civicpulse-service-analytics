@@ -326,6 +326,67 @@ def test_daily_area_filter_ag_override_no_double_counting_and_partial_week_parit
     assert (part_wk["effective_week_end_date"] == pd.Timestamp("2026-04-17")).all()
     assert (part_wk["effective_reporting_cutoff_ts"] == pd.Timestamp("2026-04-17 15:00:00")).all()
     assert (part_wk["as_of_cutoff_ts"] == pd.Timestamp("2026-04-17 15:00:00")).all()
+    assert int(part_wk["subdivision_key"].eq("DHARAMPETH").sum()) == 1
     dhar_wk = part_wk[part_wk["subdivision_key"] == "DHARAMPETH"].iloc[0]
     assert int(dhar_wk["logged"]) == 2 and int(dhar_wk["closed"]) == 1 and int(dhar_wk["pending"]) == 1
+    conn.close()
+
+
+def test_query_filter_combinations_unverified_timestamps_and_shutdown_guards() -> None:
+    """Verify QueryFilter across KPIs/trends, unverified shift-change guard, shutdown guard, and SQL parity."""
+    rows = [
+        _row("U1", "2026-06-10 08:00:00", "2026-06-10 16:00:00", subdivision="HINGNA", nature="NO SUPPLY", feeder="F-U1", row_num=1),  # 8h within 24h; 16:00 close
+        _row("U2", "2026-06-11 09:00:00", "2026-06-13 09:00:00", subdivision="HINGNA", nature="NO SUPPLY", feeder="F-U2", row_num=2),  # 48h late
+        _row("U3", "2026-06-12 09:00:00", "2026-06-12 11:00:00", subdivision="DHARAMPETH", nature="VOLTAGE", cons_cat="RES", feeder="F-U3", row_num=3),  # URBAN 2h within
+        _row("U4", "2026-06-12 10:00:00", "2026-06-12 13:00:00", subdivision="DHARAMPETH", nature="VOLTAGE", cons_cat="AG", feeder="F-U4", row_num=4),   # AG_OVERRIDE RURAL 3h within
+    ]
+    # Build with timestamps_normalized_verified=False and empty planned_shutdown_df
+    conn = _build_fixture_db(
+        rows,
+        as_of_cutoff="2026-06-30 23:59:59",
+        subdivision_overrides={"DHARAMPETH": "URBAN"},
+        planned_shutdown_df=None,
+        timestamps_normalized_verified=False,
+    )
+
+    # 1. Unverified timestamps never exclude 16:00 closures even in EXCLUDING_SHIFT_CHANGE mode
+    kpi_all = compute_docket_kpis(conn, QueryFilter(shift_change_mode="ALL_EVALUATED"))
+    kpi_excl = compute_docket_kpis(conn, QueryFilter(shift_change_mode="EXCLUDING_SHIFT_CHANGE"))
+    assert kpi_all["unverified_timestamp_close_count"] == 4
+    assert kpi_all["shift_change_close_count"] == 0
+    assert kpi_all["volume_received"] == kpi_excl["volume_received"] == 4
+    assert kpi_all["provisional_shutdown_unchecked_count"] == 4
+
+    # Parity with vw_docket_kpi_summary for BOTH variants on RURAL
+    vw_excl = conn.execute(
+        "SELECT volume_received, within_std_count, pct_within_std_of_received FROM vw_docket_kpi_summary "
+        "WHERE effective_area_class = 'RURAL' AND shift_change_variant = 'EXCLUDING_SHIFT_CHANGE'"
+    ).fetchone()
+    rural_excl = compute_docket_kpis(conn, QueryFilter(area_classes=["RURAL"], shift_change_mode="EXCLUDING_SHIFT_CHANGE"))
+    assert (rural_excl["volume_received"], rural_excl["within_std_count"], rural_excl["pct_within_std_of_received"]) == (
+        int(vw_excl[0]), int(vw_excl[1]), float(vw_excl[2])
+    )
+
+    # 2. require_confirmed_shutdown_check=True with missing shutdown list yields zero evaluated rows
+    req_chk = compute_docket_kpis(conn, QueryFilter(require_confirmed_shutdown_check=True))
+    assert req_chk["volume_received"] == 0
+    assert req_chk["pct_within_std_of_received"] is None
+    assert req_chk["median_restoration_hours"] is None
+    assert req_chk["p90_restoration_hours"] is None
+
+    # 3. Deterministic tie-breaking on filtered compute_subdivision_ranking (DHARAMPETH RURAL before URBAN)
+    ranked_dhar = compute_subdivision_ranking(conn, QueryFilter(subdivisions=["DHARAMPETH"], natures=["VOLTAGE"]))
+    assert list(ranked_dhar["effective_area_class"]) == ["RURAL", "URBAN"]
+
+    # 4. compute_daily_backlog_trend supports QueryFilter (positional & keyword) and rejects invalid modes
+    qf_trend = QueryFilter(start_date="2026-06-11", end_date="2026-06-12", area_classes=["RURAL"])
+    t_pos = compute_daily_backlog_trend(conn, qf_trend)
+    t_kw = compute_daily_backlog_trend(conn, filters=qf_trend)
+    pd.testing.assert_frame_equal(t_pos, t_kw)
+    assert int(t_pos["opened_count"].sum()) == 2  # U2 (Jun 11) + U4 AG_OVERRIDE (Jun 12)
+
+    with pytest.raises(ValueError, match="shift_change_mode"):
+        compute_daily_backlog_trend(conn, filters=QueryFilter(shift_change_mode="EXCLUDING_SHIFT_CHANGE"))
+    with pytest.raises(ValueError, match="require_confirmed_shutdown_check"):
+        compute_daily_backlog_trend(conn, filters=QueryFilter(require_confirmed_shutdown_check=True))
     conn.close()
