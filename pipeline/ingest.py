@@ -1,8 +1,8 @@
 """Week 2 extension point for idempotent monthly docket ingestion.
 
 Scheduled for Week 2 (Milestone: one month loaded end to end by Day 9,
-all twelve months loaded by Day 13). See docs/WAREHOUSE_DESIGN.md and
-docs/REQUIREMENTS.md (R1-R3) for the planned contract.
+all twelve months loaded by Day 13). See docs/design/WAREHOUSE_DESIGN.md and
+docs/requirements/REQUIREMENTS.md (R1-R3) for the planned contract.
 """
 
 from pathlib import Path
