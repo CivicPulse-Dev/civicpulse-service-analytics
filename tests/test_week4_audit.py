@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import shutil
 import subprocess
 import sys
+import unittest.mock as mock
 from pathlib import Path
 
 import duckdb
@@ -30,9 +33,25 @@ def _create_upstream_db(db_path: Path, rows: list[tuple[object, ...]]) -> None:
         conn.unregister("_tmp_rows")
 
 
-def test_week4_audit_cli_passes_on_synthetic_dev_db(tmp_path: Path) -> None:
+def test_week4_audit_cli_passes_read_only_on_synthetic_dev_db(tmp_path: Path) -> None:
     syn_db = tmp_path / "syn_dev.duckdb"
     generate_synthetic_dev_database(output_db_path=syn_db)
+    pre_hash = hashlib.sha256(syn_db.read_bytes()).hexdigest()
+
+    orig_connect = duckdb.connect
+    connect_ro_flags: list[object] = []
+
+    def spy_connect(*args: object, **kwargs: object) -> duckdb.DuckDBPyConnection:
+        connect_ro_flags.append(kwargs.get("read_only"))
+        return orig_connect(*args, **kwargs)  # type: ignore[arg-type]
+
+    with mock.patch("pipeline.audit.duckdb.connect", side_effect=spy_connect):
+        summary = run_warehouse_audit(syn_db)
+
+    assert connect_ro_flags == [True]
+    assert hashlib.sha256(syn_db.read_bytes()).hexdigest() == pre_hash
+    assert summary.month_freeze_status == "NOT RUN"
+    assert "schema column-name check" in summary.schema_pii_check
 
     proc = subprocess.run(
         [sys.executable, "-m", "pipeline.audit", "--db", str(syn_db)],
@@ -43,6 +62,7 @@ def test_week4_audit_cli_passes_on_synthetic_dev_db(tmp_path: Path) -> None:
     assert proc.returncode == 0, proc.stderr
     assert "[AUDIT][PASS]" in proc.stdout
     assert "received=28" in proc.stdout
+    assert "month_freeze=NOT RUN" in proc.stdout
 
 
 def test_ac06_storm_day_hand_count_and_april_invariant_after_october_load(tmp_path: Path) -> None:
@@ -107,12 +127,110 @@ def test_ac06_storm_day_hand_count_and_april_invariant_after_october_load(tmp_pa
     summary = run_warehouse_audit(oct_db, baseline_db_path=april_db, freeze_month="2026-04")
     assert summary.volume_received == 7
     assert summary.sop_rows_checked == 3
+    assert summary.month_freeze_status == "PASS"
 
 
-def test_week4_audit_fails_cleanly_on_missing_db_and_empty_schema(tmp_path: Path) -> None:
+def test_audit_rejects_missing_incomplete_empty_and_zero_denominator_edge_db(tmp_path: Path) -> None:
+    """Missing, schema-incomplete, and 0-row warehouses fail; zero-denominator non-empty warehouse passes."""
     assert audit_main(["--db", str(tmp_path / "missing.duckdb")]) == 1
 
-    empty_db = tmp_path / "empty.duckdb"
-    duckdb.connect(str(empty_db)).close()
-    with pytest.raises(AuditVerificationError):
-        run_warehouse_audit(empty_db)
+    incomplete_db = tmp_path / "incomplete.duckdb"
+    duckdb.connect(str(incomplete_db)).close()
+    with pytest.raises(AuditVerificationError, match="missing required audit"):
+        run_warehouse_audit(incomplete_db)
+
+    empty_rows_db = tmp_path / "zero_rows.duckdb"
+    _create_upstream_db(empty_rows_db, [])
+    build_warehouse(
+        config=WarehouseBuildConfig(
+            as_of_cutoff="2026-04-30 23:59:59",
+            targets_path=TARGETS_PATH,
+            timestamps_normalized_verified=True,
+        ),
+        db_path=empty_rows_db,
+    )
+    with pytest.raises(AuditVerificationError, match="empty"):
+        run_warehouse_audit(empty_rows_db)
+
+    unknown_only_db = tmp_path / "unknown_only.duckdb"
+    _create_upstream_db(
+        unknown_only_db,
+        [("UNK-01", "2026-04-10 09:00:00", None, "2026-04", "VOLTAGE", "KATOL", "OPEN", "APP", "UNKNOWN", "RES", "", "f.csv", 1, "b1")],
+    )
+    build_warehouse(
+        config=WarehouseBuildConfig(
+            as_of_cutoff="2026-04-30 23:59:59",
+            targets_path=TARGETS_PATH,
+            timestamps_normalized_verified=True,
+        ),
+        db_path=unknown_only_db,
+    )
+    unk_summary = run_warehouse_audit(unknown_only_db)
+    assert unk_summary.volume_received == 1
+    assert unk_summary.evaluated_closed_count == 0
+    assert unk_summary.median_restoration_hours is None
+    assert unk_summary.p90_restoration_hours is None
+
+
+def test_audit_detects_all_six_deliberate_corruption_scenarios(tmp_path: Path) -> None:
+    """Confirm audit rejects PII leaks, KPI/stock-flow/SoP/feeder corruption, and month-freeze drift."""
+    clean_db = tmp_path / "baseline.duckdb"
+    generate_synthetic_dev_database(output_db_path=clean_db)
+
+    # 1. Forbidden PII column leak
+    pii_db = tmp_path / "bad_pii.duckdb"
+    shutil.copy2(clean_db, pii_db)
+    with duckdb.connect(str(pii_db)) as conn:
+        conn.execute("ALTER TABLE fct_dockets ADD COLUMN CONSUMER_NAME VARCHAR DEFAULT 'REDACTED'")
+    assert audit_main(["--db", str(pii_db)]) == 1
+    with pytest.raises(AuditVerificationError, match="Forbidden PII"):
+        run_warehouse_audit(pii_db)
+
+    # 2. Corrupted KPI view breaking SQL/Python parity (percentiles)
+    kpi_db = tmp_path / "bad_kpi.duckdb"
+    shutil.copy2(clean_db, kpi_db)
+    with duckdb.connect(str(kpi_db)) as conn:
+        conn.execute("CREATE OR REPLACE TABLE _broken_kpi AS SELECT * FROM vw_docket_kpi_summary")
+        conn.execute("UPDATE _broken_kpi SET median_restoration_hours = 999.99 WHERE shift_change_variant = 'ALL_EVALUATED'")
+        conn.execute("CREATE OR REPLACE VIEW vw_docket_kpi_summary AS SELECT * FROM _broken_kpi")
+    with pytest.raises(AuditVerificationError, match="parity mismatch"):
+        run_warehouse_audit(kpi_db)
+
+    # 3. Corrupted daily backlog breaking weekly stock-flow reconciliation
+    stock_db = tmp_path / "bad_stock.duckdb"
+    shutil.copy2(clean_db, stock_db)
+    with duckdb.connect(str(stock_db)) as conn:
+        conn.execute("UPDATE agg_daily_docket_position SET closed_count = closed_count + 5")
+    with pytest.raises(AuditVerificationError, match="stock-flow identity violated"):
+        run_warehouse_audit(stock_db)
+
+    # 4. Corrupted Monthly SoP statement reconciliation
+    sop_db = tmp_path / "bad_sop.duckdb"
+    shutil.copy2(clean_db, sop_db)
+    with duckdb.connect(str(sop_db)) as conn:
+        conn.execute("CREATE OR REPLACE TABLE _broken_sop AS SELECT * FROM vw_sop_monthly_statement")
+        conn.execute("UPDATE _broken_sop SET within_std = within_std + 10")
+        conn.execute("CREATE OR REPLACE VIEW vw_sop_monthly_statement AS SELECT * FROM _broken_sop")
+    with pytest.raises(AuditVerificationError, match="Monthly SoP"):
+        run_warehouse_audit(sop_db)
+
+    # 5. Corrupted feeder-event KPI view reconciliation
+    feeder_db = tmp_path / "bad_feeder.duckdb"
+    shutil.copy2(clean_db, feeder_db)
+    with duckdb.connect(str(feeder_db)) as conn:
+        conn.execute("CREATE OR REPLACE TABLE _broken_feeder AS SELECT * FROM vw_feeder_event_kpis")
+        conn.execute("UPDATE _broken_feeder SET within_std_event_count = within_std_event_count + 3")
+        conn.execute("CREATE OR REPLACE VIEW vw_feeder_event_kpis AS SELECT * FROM _broken_feeder")
+    with pytest.raises(AuditVerificationError, match="Feeder event KPI"):
+        run_warehouse_audit(feeder_db)
+
+    # 6. Month-freeze invariant violation against baseline snapshot
+    freeze_db = tmp_path / "bad_freeze.duckdb"
+    shutil.copy2(clean_db, freeze_db)
+    with duckdb.connect(str(freeze_db)) as conn:
+        conn.execute(
+            "UPDATE fct_dockets_enriched SET restoration_hours = 1.0, is_within_standard = TRUE WHERE logged_year_month = '2026-04'"
+        )
+    assert audit_main(["--db", str(freeze_db), "--baseline-db", str(clean_db), "--freeze-month", "2026-04"]) == 1
+    with pytest.raises(AuditVerificationError, match="changed after subsequent load"):
+        run_warehouse_audit(freeze_db, baseline_db_path=clean_db, freeze_month="2026-04")
