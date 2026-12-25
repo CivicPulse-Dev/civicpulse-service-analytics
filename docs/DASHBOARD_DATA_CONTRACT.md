@@ -66,16 +66,24 @@ Every aggregate SLA table and KPI dictionary follows explicit non-overlapping de
 Generate the isolated, git-ignored synthetic DuckDB development database locally:
 
 ```bash
-# Initial creation (writes to data/warehouse/civicpulse_synthetic_dev.duckdb)
+# 1. Synthetic-development mode (writes data/warehouse/civicpulse_synthetic_dev.duckdb with dev URBAN overrides)
 python -m pipeline.synthetic_dev_db
 
 # Refresh an existing verified synthetic DB safely via temporary-file swap
 python -m pipeline.synthetic_dev_db --overwrite
+
+# 2. Confirmed-rules standalone warehouse CLI on a SEPARATE prepared DuckDB containing upstream `fct_dockets`
+#    (do NOT point --db at civicpulse_synthetic_dev.duckdb; pass --timestamps-verified ONLY when timestamps are verified)
+python -m pipeline.warehouse --db <separate_prepared_duckdb_path> --cutoff "2026-07-31 23:59:59"
 ```
 
-- **Default output path (git-ignored):** `data/warehouse/civicpulse_synthetic_dev.duckdb`
-- **Optional flags:** `--output <path>`, `--cutoff "YYYY-MM-DD HH:MM:SS"` (default `2026-07-31 23:59:59`), and `--overwrite` (required to replace an already-existing verified synthetic database).
-- **Safety guard:** Refuses reserved production paths (such as `data/warehouse/civicpulse.duckdb` or any `civicpulse.duckdb` filename) even with `--overwrite`, refuses any existing file not positively identified as a CivicPulse synthetic dev DB, and never blindly deletes existing DB or WAL files on failure.
+- **Mode distinction (expected counts differ cleanly):**
+  - **Synthetic-development mode (`pipeline.synthetic_dev_db`):** Applies dev-only overrides (`DHARAMPETH = URBAN`, `SADAR = URBAN`) and verified synthetic timestamps (`19` evaluated closed, `3` unknown eligibility, `25` eligible received, `13` within standard = `52.0%`).
+  - **Confirmed-rules mode (`pipeline.warehouse --db <separate_db>`):** Uses confirmed client classifications only (`BUTIBORI`, `HINGNA`, `KAMPTEE` = `RURAL`; unconfirmed non-`AG` subdivisions stay `OPEN`) — producing `15` evaluated closed and `8` unknown eligibility on the same `28` synthetic rows, with `is_shift_change_close = NULL` (`UNVERIFIED_TIMESTAMPS`) unless `--timestamps-verified` is explicitly authorized and supplied.
+- **Standalone CLI write behavior & prerequisites (`pipeline.warehouse`):** Requires an existing non-synthetic DuckDB containing a valid 14-column `fct_dockets` table; atomically drops and rebuilds only the `9` downstream warehouse tables and `7` views inside `BEGIN TRANSACTION ... COMMIT` (rolling back on error, preserving `fct_dockets` and ingestion logs, and refusing synthetic-dev DB targets).
+- **Default dev output path (git-ignored):** `data/warehouse/civicpulse_synthetic_dev.duckdb`
+- **Optional synthetic flags:** `--output <path>`, `--cutoff "YYYY-MM-DD HH:MM:SS"` (default `2026-07-31 23:59:59`), and `--overwrite` (required to replace an already-existing verified synthetic database).
+- **Safety guard:** `pipeline.synthetic_dev_db` refuses reserved production paths (such as `data/warehouse/civicpulse.duckdb` or any `civicpulse.duckdb` filename) even with `--overwrite`, refuses any existing file not positively identified as a CivicPulse synthetic dev DB, and never blindly deletes existing DB or WAL files on failure.
 - **Dataset contents:** `28` wholly synthetic dockets (`SYN-DEV-0001` through `SYN-DEV-0028`) across `2026-03`–`2026-07`, `8` feeder events, `207` daily docket rows across `(date_key, subdivision_key, effective_area_class, nature_canonical)`, all `6` canonical categories, `OPEN`/`CLOSED`/`IN PROGRESS` states, `AG` consumer overrides (`AG_OVERRIDE`), `6` shift-change closures (`00:00`/`08:00`/`16:00`), all `4` backlog age bands, and `NULL` planned-shutdown status (`UNKNOWN_SHUTDOWN_LIST_MISSING`).
 - **Provisional dev-only overrides:** `pipeline/synthetic_dev_db.py` injects `SYNTHETIC_DEV_SUBDIVISION_OVERRIDES` (`DHARAMPETH = URBAN`, `SADAR = URBAN`) solely so the dashboard UI can exercise `URBAN` vs `RURAL` vs `OPEN` filters safely before client confirmation arrives. Do not treat those two overrides as confirmed client classification.
 
