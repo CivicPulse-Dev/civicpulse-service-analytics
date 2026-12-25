@@ -11,10 +11,10 @@
 - **Target completion:** 11 December 2026 (Day 7)
 - **Deliverables:**
   - Canonical organization repository migrated (`CivicPulse-Dev/civicpulse-service-analytics`), Python 3.11+ `.venv`, pinned `requirements.txt`, `Dockerfile`, `.dockerignore`, `Makefile`, CI workflow, and passing Week 1 tests (`python -m pipeline`, `pytest`, Docker build/run).
-  - Refreshed Week 1 PR `#2` (`task/week1-project-setup` → `main`) in `CivicPulse-Dev/civicpulse-service-analytics` open with green `CivicPulse CI`; awaiting independent teammate review and merge.
-  - Client clarification questions sent to Prakash Deshmukh (**Day 3 milestone overdue as of 10 Dec — send immediately**).
-  - Team role split confirmed across all 5 responsibilities via `PR #3` (`5291c1b`, 10 Dec 2026): Shailendra Dande (Infra + Warehouse + Measures), G Kula Theja (Loader + Checks), Sulav Singh Thakuri (Dashboard + Report).
-  - Preliminary design document (`WAREHOUSE_DESIGN.md`, `DATA_QUALITY_RULES.md`) reviewed and approved by Day 7.
+  - Refreshed Week 1 PR `#2` (`task/week1-project-setup` → `main`) in **Public** `CivicPulse-Dev/civicpulse-service-analytics` reviewed/approved by `@Gkulatheja`, merged (`2b7fa11`), CI green (`48596177268`), and `main` branch protection enabled (`1` approval + `verify`). Governance cleanup & ownership handover open on `PR #4` (`docs/week1-post-merge-verification`); teammate design proposal open on `PR #5` (`docs/design.md`).
+  - Client clarifications & reporting decisions formally handed over to designated team owners ([../client/README.md](../client/README.md)).
+  - Team role split confirmed across all 5 responsibilities via `PR #3` (`5291c1b`, `74f5745`, 10–11 Dec 2026) and echoed in `PR #5`: Shailendra Dande (Infra + Warehouse + Measures), G Kula Theja (Loader + Checks), Sulav Singh Thakuri (Dashboard + Report).
+  - Controlled Week 1 PDF package (`v0.1`) archived offline in `CivicPulse_Confidential/`; preliminary design docs (`../design/WAREHOUSE_DESIGN.md`, `../design/DATA_QUALITY_RULES.md`, and teammate `PR #5` `docs/design.md`) require team alignment and mentor/client approval prior to Week 2 execution.
   - Complete Cross-Team Code Review of **Team No. 17** once an official PR is opened.
 
 ### Week 2: 12–18 December 2026 — Load and Check the Data
