@@ -1,9 +1,9 @@
 # SQL Directory
 
-Planned Week 2-3 SQL layers for DuckDB over Parquet:
+Week 3 DuckDB analytical warehouse layers (one SQL file per dimension, fact, and daily table):
 
-- `schema/`: DDL definitions for warehouse dimension, fact, daily, and run-log tables.
-- `transformations/`: Documented SQL transformations building clean warehouse models from Parquet staging.
-- `views/`: Analytical and regulatory reporting views (Weekly Docket Position, Monthly Standards of Performance statement).
+- `schema/`: One DDL file per warehouse table in deterministic parent-to-child foreign-key order (`01_ops_rule_config.sql` through `09_agg_daily_docket_position.sql`).
+- `transformations/`: Documented SQL transformations populating calendar, feeder, feeder-fault events, enriched docket facts, and daily EOD docket positions (`01a_populate_dim_calendar.sql`, `01b_populate_dim_feeder.sql`, `02_build_feeder_events.sql`, `03_build_fct_dockets_enriched.sql`, `04_build_agg_daily_docket_position.sql`).
+- `views/`: Centralized analytical and regulatory reporting views (`01_vw_docket_kpi_summary.sql` through `05_vw_missed_standard_dockets.sql`).
 
-Not implemented in Week 1; see [WAREHOUSE_DESIGN.md](../docs/design/WAREHOUSE_DESIGN.md).
+Orchestrated deterministically via [warehouse.py](../pipeline/warehouse.py) (`python -m pipeline.warehouse --db <separate_prepared_duckdb> --cutoff "YYYY-MM-DD HH:MM:SS"`, preserving `fct_dockets` while rebuilding downstream tables/views under confirmed rules; pass `--timestamps-verified` only after verifying upstream timestamp normalization). See [DASHBOARD_DATA_CONTRACT.md](../docs/DASHBOARD_DATA_CONTRACT.md) and [WAREHOUSE_DESIGN.md](../docs/design/WAREHOUSE_DESIGN.md).
