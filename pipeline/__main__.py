@@ -1,4 +1,4 @@
-﻿"""CLI entrypoint for the CivicPulse Phase 1 data pipeline.
+"""CLI entrypoint for the CivicPulse Phase 1 data pipeline.
 
 Usage:
     python -m pipeline
@@ -154,7 +154,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     if args.command == "ingest":
-        res = ingest_month(args.file, month_label=args.month, project_root=args.project_root)
+        try:
+            res = ingest_month(args.file, month_label=args.month, project_root=args.project_root)
+        except FileNotFoundError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
         print(
             f"[{res.status}] {res.source_file} | run_id={res.run_id} | "
             f"read={res.rows_read} loaded={res.rows_loaded} set_aside={res.rows_set_aside}"
@@ -162,11 +166,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.command == "ingest-all":
-        results = ingest_all_months(
-            raw_dir=args.raw_dir,
-            project_root=args.project_root,
-            reverse_order=args.reverse,
-        )
+        try:
+            results = ingest_all_months(
+                raw_dir=args.raw_dir,
+                project_root=args.project_root,
+                reverse_order=args.reverse,
+            )
+        except FileNotFoundError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
         total_read = sum(r.rows_read for r in results)
         total_loaded = sum(r.rows_loaded for r in results)
         total_aside = sum(r.rows_set_aside for r in results)

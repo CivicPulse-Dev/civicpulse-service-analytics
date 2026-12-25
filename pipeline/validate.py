@@ -1,4 +1,4 @@
-﻿"""Structured docket validation, normalization, and PII-free quarantine routing."""
+"""Structured docket validation, normalization, and PII-free quarantine routing."""
 
 from __future__ import annotations
 
@@ -114,11 +114,16 @@ ALLOWED_CONS_CATS: set[str] = {"RES", "COM", "IND", "AG"}
 
 TIMESTAMP_FORMATS: tuple[str, ...] = (
     "%d-%m-%Y %H:%M",
+    "%d/%m/%Y %H:%M",
     "%d/%m/%y %I:%M %p",
     "%Y-%m-%dT%H:%M:%S",
     "%Y-%m-%d %H:%M:%S",
     "%d-%m-%Y %H:%M:%S",
+    "%d/%m/%Y %H:%M:%S",
 )
+
+AUGUST_UTC_OFFSET = pd.Timedelta(hours=5, minutes=30)
+SHIFT_CHANGE_HOURS: set[int] = {0, 8, 16}
 
 CLEAN_DOCKETS_SCHEMA = pa.DataFrameSchema(
     columns={
@@ -162,6 +167,7 @@ class ValidationOutcome:
     clean_df: pd.DataFrame
     quarantine_df: pd.DataFrame
     rows_read: int
+    raw_lookup: dict[tuple[str, int], dict[str, str]]
 
 
 def get_validation_contract() -> dict[str, str]:
@@ -205,6 +211,12 @@ def _extract_expected_month(source_file: str) -> str | None:
     return None
 
 
+def _is_shift_change_close(ts: pd.Timestamp | None) -> bool:
+    if ts is None or pd.isna(ts):
+        return False
+    return ts.hour in SHIFT_CHANGE_HOURS and ts.minute == 0 and ts.second == 0
+
+
 def validate_dataframe(
     raw_df: pd.DataFrame,
     source_file: str,
@@ -214,16 +226,19 @@ def validate_dataframe(
     rows_read = len(raw_df)
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
+    # Check raw headers BEFORE dropping PII columns so missing PII headers fail structurally
+    actual_raw_cols = list(raw_df.columns)
+    structural_mismatch = actual_raw_cols != EXPECTED_RAW_COLUMNS
+
     # Immediately strip PII columns in memory (BRD Annexure A.3)
     df = raw_df.drop(columns=[c for c in PII_COLUMNS if c in raw_df.columns], errors="ignore").copy()
 
-    expected_non_pii = [c for c in EXPECTED_RAW_COLUMNS if c not in PII_COLUMNS]
-    actual_non_pii = list(df.columns)
-    structural_mismatch = actual_non_pii != expected_non_pii
-
     expected_month = _extract_expected_month(source_file)
+    is_august_utc_file = expected_month == "2026-08"
+
     clean_records: list[dict[str, Any]] = []
     quarantine_records: list[dict[str, Any]] = []
+    raw_lookup: dict[tuple[str, int], dict[str, str]] = {}
 
     def add_quarantine(row_num: int, row: pd.Series, code: str, detail: str) -> None:
         quarantine_records.append(
@@ -246,13 +261,21 @@ def validate_dataframe(
 
     for idx, row in df.iterrows():
         row_num = int(idx) + 1  # 1-based data row index
+        raw_lookup[(source_file, row_num)] = {
+            "logged_at_raw": _clean_str(row.get("LOGGED_AT")),
+            "closed_at_raw": _clean_str(row.get("CLOSED_AT")),
+            "nature_raw": _clean_str(row.get("NATURE")),
+            "subdivision_raw": _clean_str(row.get("SUBDIVISION")),
+            "status_raw": _clean_str(row.get("STATUS")),
+            "mode_raw": _clean_str(row.get("MODE")),
+        }
 
         if structural_mismatch:
             add_quarantine(
                 row_num,
                 row,
                 "DQ_STRUCT_COLUMN_MISMATCH",
-                f"Expected columns {expected_non_pii}, got {actual_non_pii}",
+                f"Expected columns {EXPECTED_RAW_COLUMNS}, got {actual_raw_cols}",
             )
             continue
 
@@ -278,6 +301,13 @@ def validate_dataframe(
                 f"Unparseable timestamp: LOGGED_AT='{logged_raw}', CLOSED_AT='{closed_raw}'",
             )
             continue
+
+        audit_flags: list[str] = []
+        if is_august_utc_file:
+            logged_ts = logged_ts + AUGUST_UTC_OFFSET
+            if closed_ts is not None:
+                closed_ts = closed_ts + AUGUST_UTC_OFFSET
+            audit_flags.append("CORR_AUG_UTC_TO_IST")
 
         nature_raw = _clean_str(row.get("NATURE"))
         nature_canon = NATURE_MAP.get(nature_raw.upper())
@@ -309,7 +339,6 @@ def validate_dataframe(
             continue
 
         subdiv_raw = _clean_str(row.get("SUBDIVISION"))
-        audit_flags: list[str] = []
         if not subdiv_raw:
             subdiv_key = "UNALLOCATED"
             audit_flags.append("DQ_WARN_UNALLOCATED_SUBDIV")
@@ -385,6 +414,9 @@ def validate_dataframe(
             )
             continue
 
+        if _is_shift_change_close(closed_ts):
+            audit_flags.append("FLAG_SHIFT_CHANGE_CLOSE")
+
         feeder_raw = _clean_str(row.get("FEEDER")).upper()
         if not feeder_raw:
             feeder_key = "UNKNOWN"
@@ -445,25 +477,51 @@ def validate_dataframe(
     quarantine_df = pd.DataFrame(quarantine_records, columns=QUARANTINE_COLUMNS)
     if quarantine_df.empty:
         quarantine_df = pd.DataFrame(
-            {col: pd.Series(dtype="int64" if col == "source_row_number" else "str") for col in QUARANTINE_COLUMNS}
+            {
+                col: pd.Series(dtype="int64" if col == "source_row_number" else "str")
+                for col in QUARANTINE_COLUMNS
+            }
         )
 
     assert len(clean_df) + len(quarantine_df) == rows_read, (
         f"Row reconciliation failed for {source_file}: "
         f"{len(clean_df)} + {len(quarantine_df)} != {rows_read}"
     )
-    return ValidationOutcome(clean_df=clean_df, quarantine_df=quarantine_df, rows_read=rows_read)
+    return ValidationOutcome(
+        clean_df=clean_df,
+        quarantine_df=quarantine_df,
+        rows_read=rows_read,
+        raw_lookup=raw_lookup,
+    )
 
 
 def validate_month(staged_path: Path, quarantine_dir: Path) -> ValidationOutcome:
-    """Validate a raw or staged monthly CSV/Parquet file and write PII-free quarantine output."""
+    """Validate a raw CSV or already-normalized Parquet file and write PII-free quarantine output."""
     quarantine_dir.mkdir(parents=True, exist_ok=True)
+    run_id = f"val_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+
     if staged_path.suffix.lower() == ".parquet":
-        raw_df = pd.read_parquet(staged_path)
+        parquet_df = pd.read_parquet(staged_path)
+        if list(parquet_df.columns) == CLEAN_COLUMNS:
+            validated_df = CLEAN_DOCKETS_SCHEMA.validate(parquet_df) if not parquet_df.empty else parquet_df
+            empty_q = pd.DataFrame(
+                {
+                    col: pd.Series(dtype="int64" if col == "source_row_number" else "str")
+                    for col in QUARANTINE_COLUMNS
+                }
+            )
+            out_file = quarantine_dir / f"quarantine_{staged_path.stem}.parquet"
+            empty_q.to_parquet(out_file, index=False)
+            return ValidationOutcome(
+                clean_df=validated_df,
+                quarantine_df=empty_q,
+                rows_read=len(validated_df),
+                raw_lookup={},
+            )
+        raw_df = parquet_df
     else:
         raw_df = pd.read_csv(staged_path, dtype=str, keep_default_na=False)
 
-    run_id = f"val_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
     outcome = validate_dataframe(raw_df, source_file=staged_path.name, run_id=run_id)
     out_file = quarantine_dir / f"quarantine_{staged_path.stem}.parquet"
     outcome.quarantine_df.to_parquet(out_file, index=False)

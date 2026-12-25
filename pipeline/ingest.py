@@ -1,4 +1,4 @@
-﻿"""Idempotent, order-independent monthly docket ingestion into Parquet and DuckDB."""
+"""Idempotent, order-independent monthly docket ingestion into Parquet and DuckDB."""
 
 from __future__ import annotations
 
@@ -117,16 +117,103 @@ def _init_warehouse(conn: duckdb.DuckDBPyConnection) -> None:
     )
 
 
+def _winner_key(rec: dict[str, Any]) -> tuple[pd.Timestamp, int, str, int]:
+    """Deterministic ordering tuple: earliest logged_at_ts, then MODE_PRIORITY, file, row."""
+    logged_ts = pd.Timestamp(rec["logged_at_ts"])
+    mode_rank = MODE_PRIORITY.get(str(rec["mode_normalized"]), 99)
+    return (logged_ts, mode_rank, str(rec["source_file"]), int(rec["source_row_number"]))
+
+
+def _lookup_disk_raw_row(
+    raw_dir: Path | None,
+    source_file: str,
+    source_row_number: int,
+) -> dict[str, str]:
+    """Read original un-normalized CSV strings for a displaced row from disk if available."""
+    if raw_dir is None:
+        return {}
+    candidate_path = raw_dir / source_file
+    if not candidate_path.is_file():
+        return {}
+    df = pd.read_csv(candidate_path, dtype=str, keep_default_na=False)
+    idx = source_row_number - 1
+    if idx < 0 or idx >= len(df):
+        return {}
+    row = df.iloc[idx]
+    return {
+        "logged_at_raw": str(row.get("LOGGED_AT", "")).strip(),
+        "closed_at_raw": str(row.get("CLOSED_AT", "")).strip(),
+        "nature_raw": str(row.get("NATURE", "")).strip(),
+        "subdivision_raw": str(row.get("SUBDIVISION", "")).strip(),
+        "status_raw": str(row.get("STATUS", "")).strip(),
+        "mode_raw": str(row.get("MODE", "")).strip(),
+    }
+
+
+def _make_dedup_quarantine_row(
+    loser: dict[str, Any],
+    winner: dict[str, Any],
+    run_id: str,
+    now_iso: str,
+    raw_lookup: dict[tuple[str, int], dict[str, str]],
+    raw_dir: Path | None = None,
+) -> dict[str, Any]:
+    dno = str(loser["docket_no"])
+    same_mode = str(winner["mode_normalized"]) == str(loser["mode_normalized"])
+    if same_mode:
+        reason_code = "DQ_DEDUP_CONFLICT"
+        detail = (
+            f"Duplicate DOCKET_NO '{dno}' with identical MODE='{loser['mode_normalized']}' "
+            f"(canonical kept from {winner['source_file']}:{winner['source_row_number']})"
+        )
+    else:
+        reason_code = "DQ_DEDUP_MULTI_CHANNEL"
+        detail = (
+            f"Secondary multi-channel duplicate for DOCKET_NO '{dno}' "
+            f"(MODE='{loser['mode_normalized']}', primary MODE='{winner['mode_normalized']}' per BRD 11.7)"
+        )
+
+    raw_vals = raw_lookup.get((str(loser["source_file"]), int(loser["source_row_number"])))
+    if not raw_vals:
+        raw_vals = _lookup_disk_raw_row(
+            raw_dir=raw_dir,
+            source_file=str(loser["source_file"]),
+            source_row_number=int(loser["source_row_number"]),
+        )
+
+    return {
+        "run_id": run_id,
+        "source_file": str(loser["source_file"]),
+        "source_row_number": int(loser["source_row_number"]),
+        "docket_no": dno,
+        "logged_at_raw": raw_vals.get("logged_at_raw", str(loser["logged_at_ts"])),
+        "closed_at_raw": raw_vals.get(
+            "closed_at_raw", "" if pd.isna(loser["closed_at_ts"]) else str(loser["closed_at_ts"])
+        ),
+        "nature_raw": raw_vals.get("nature_raw", str(loser["nature_canonical"])),
+        "subdivision_raw": raw_vals.get("subdivision_raw", str(loser["subdivision_key"])),
+        "status_raw": raw_vals.get("status_raw", str(loser["status_normalized"])),
+        "mode_raw": raw_vals.get("mode_raw", str(loser["mode_normalized"])),
+        "reason_code": reason_code,
+        "reason_detail": detail,
+        "quarantined_at_ts": now_iso,
+    }
+
+
 def _deduplicate_candidates(
     candidate_df: pd.DataFrame,
     existing_dockets_df: pd.DataFrame,
     run_id: str,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+    raw_lookup: dict[tuple[str, int], dict[str, str]] | None = None,
+    raw_dir: Path | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     """Deduplicate intra-file and cross-file DOCKET_NO records deterministically.
 
-    Returns (accepted_new_rows_df, dedup_quarantine_rows_df).
+    Returns (accepted_new_rows_df, dedup_quarantine_rows_df, displaced_existing_docket_nos).
     """
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    lookup = raw_lookup or {}
+
     if candidate_df.empty:
         empty_q = pd.DataFrame(
             {
@@ -134,9 +221,8 @@ def _deduplicate_candidates(
                 for col in QUARANTINE_COLUMNS
             }
         )
-        return candidate_df.copy(), empty_q
+        return candidate_df.copy(), empty_q, []
 
-    # Deterministic priority order so file load order never changes canonical winner
     work = candidate_df.copy()
     work["_mode_rank"] = work["mode_normalized"].map(lambda m: MODE_PRIORITY.get(m, 99))
     work = work.sort_values(
@@ -145,53 +231,53 @@ def _deduplicate_candidates(
     ).reset_index(drop=True)
 
     existing_lookup: dict[str, dict[str, Any]] = {}
+    existing_source_set: set[str] = set()
     if not existing_dockets_df.empty:
         for rec in existing_dockets_df.to_dict(orient="records"):
-            existing_lookup[str(rec["docket_no"])] = rec
+            dno = str(rec["docket_no"])
+            existing_lookup[dno] = rec
+            existing_source_set.add(dno)
 
-    accepted: list[dict[str, Any]] = []
+    accepted_by_dno: dict[str, dict[str, Any]] = {}
+    displaced_dnos: set[str] = set()
     dedup_quarantine: list[dict[str, Any]] = []
 
     for rec in work.drop(columns=["_mode_rank"]).to_dict(orient="records"):
         dno = str(rec["docket_no"])
         if dno not in existing_lookup:
             existing_lookup[dno] = rec
-            accepted.append(rec)
+            accepted_by_dno[dno] = rec
             continue
 
-        winner = existing_lookup[dno]
-        same_mode = str(winner["mode_normalized"]) == str(rec["mode_normalized"])
-        if same_mode:
-            reason_code = "DQ_DEDUP_CONFLICT"
-            detail = (
-                f"Duplicate DOCKET_NO '{dno}' with identical MODE='{rec['mode_normalized']}' "
-                f"(canonical kept from {winner['source_file']}:{winner['source_row_number']})"
+        current_winner = existing_lookup[dno]
+        if _winner_key(rec) < _winner_key(current_winner):
+            if dno in existing_source_set and dno not in displaced_dnos:
+                displaced_dnos.add(dno)
+            existing_lookup[dno] = rec
+            accepted_by_dno[dno] = rec
+            dedup_quarantine.append(
+                _make_dedup_quarantine_row(
+                    loser=current_winner,
+                    winner=rec,
+                    run_id=run_id,
+                    now_iso=now_iso,
+                    raw_lookup=lookup,
+                    raw_dir=raw_dir,
+                )
             )
         else:
-            reason_code = "DQ_DEDUP_MULTI_CHANNEL"
-            detail = (
-                f"Secondary multi-channel duplicate for DOCKET_NO '{dno}' "
-                f"(MODE='{rec['mode_normalized']}', primary MODE='{winner['mode_normalized']}' per BRD 11.7)"
+            dedup_quarantine.append(
+                _make_dedup_quarantine_row(
+                    loser=rec,
+                    winner=current_winner,
+                    run_id=run_id,
+                    now_iso=now_iso,
+                    raw_lookup=lookup,
+                    raw_dir=raw_dir,
+                )
             )
 
-        dedup_quarantine.append(
-            {
-                "run_id": run_id,
-                "source_file": str(rec["source_file"]),
-                "source_row_number": int(rec["source_row_number"]),
-                "docket_no": dno,
-                "logged_at_raw": str(rec["logged_at_ts"]),
-                "closed_at_raw": "" if pd.isna(rec["closed_at_ts"]) else str(rec["closed_at_ts"]),
-                "nature_raw": str(rec["nature_canonical"]),
-                "subdivision_raw": str(rec["subdivision_key"]),
-                "status_raw": str(rec["status_normalized"]),
-                "mode_raw": str(rec["mode_normalized"]),
-                "reason_code": reason_code,
-                "reason_detail": detail,
-                "quarantined_at_ts": now_iso,
-            }
-        )
-
+    accepted = list(accepted_by_dno.values())
     accepted_df = (
         pd.DataFrame(accepted, columns=CLEAN_COLUMNS)
         if accepted
@@ -212,7 +298,28 @@ def _deduplicate_candidates(
             }
         )
     )
-    return accepted_df, dedup_q_df
+    return accepted_df, dedup_q_df, sorted(displaced_dnos)
+
+
+def _already_ingested(
+    conn: duckdb.DuckDBPyConnection,
+    source_file: str,
+    file_hash: str,
+) -> int | None:
+    """Return prior rows_read ONLY if the latest active SUCCESS run for source_file matches file_hash."""
+    latest_success = conn.execute(
+        """
+        SELECT file_sha256, rows_read
+        FROM ops_pipeline_runs
+        WHERE source_file = ? AND status = 'SUCCESS'
+        ORDER BY started_at_ts DESC
+        LIMIT 1
+        """,
+        [source_file],
+    ).fetchone()
+    if latest_success is not None and str(latest_success[0]) == file_hash:
+        return int(latest_success[1])
+    return None
 
 
 def ingest_month(
@@ -239,20 +346,8 @@ def ingest_month(
     try:
         _init_warehouse(conn)
 
-        # Idempotency check: has this exact source_file + SHA-256 already succeeded?
-        prior = conn.execute(
-            """
-            SELECT rows_read
-            FROM ops_pipeline_runs
-            WHERE source_file = ? AND file_sha256 = ? AND status IN ('SUCCESS', 'IDEMPOTENT_NOOP')
-            ORDER BY started_at_ts ASC
-            LIMIT 1
-            """,
-            [source_file, file_hash],
-        ).fetchone()
-
-        if prior is not None:
-            prior_rows_read = int(prior[0])
+        prior_rows_read = _already_ingested(conn, source_file=source_file, file_hash=file_hash)
+        if prior_rows_read is not None:
             finished_at = datetime.now(timezone.utc)
             duration = (finished_at - started_at).total_seconds()
             notes = (
@@ -273,7 +368,7 @@ def ingest_month(
                     target_month,
                     prior_rows_read,
                     0,
-                    prior_rows_read,
+                    0,
                     "IDEMPOTENT_NOOP",
                     notes,
                 ],
@@ -284,7 +379,7 @@ def ingest_month(
                 file_sha256=file_hash,
                 rows_read=prior_rows_read,
                 rows_loaded=0,
-                rows_set_aside=prior_rows_read,
+                rows_set_aside=0,
                 status="IDEMPOTENT_NOOP",
                 notes=notes,
             )
@@ -293,72 +388,89 @@ def ingest_month(
         raw_df = pd.read_csv(source_path, dtype=str, keep_default_na=False)
         outcome = validate_dataframe(raw_df, source_file=source_file, run_id=run_id)
 
-        # If a revised file with the same source_file name arrived (new SHA-256), replace its prior rows atomically
-        conn.execute("DELETE FROM fct_dockets WHERE source_file = ?", [source_file])
-        conn.execute("DELETE FROM quarantine_dockets WHERE source_file = ?", [source_file])
+        conn.execute("BEGIN TRANSACTION")
+        try:
+            # Replace any prior rows belonging to this source_file (handles revised file drops/updates)
+            conn.execute("DELETE FROM fct_dockets WHERE source_file = ?", [source_file])
+            conn.execute("DELETE FROM quarantine_dockets WHERE source_file = ?", [source_file])
 
-        existing_dockets_df = conn.execute(
-            "SELECT * FROM fct_dockets"
-        ).fetchdf()
+            existing_dockets_df = conn.execute("SELECT * FROM fct_dockets").fetchdf()
 
-        accepted_df, dedup_q_df = _deduplicate_candidates(
-            candidate_df=outcome.clean_df,
-            existing_dockets_df=existing_dockets_df,
-            run_id=run_id,
-        )
+            accepted_df, dedup_q_df, displaced_dnos = _deduplicate_candidates(
+                candidate_df=outcome.clean_df,
+                existing_dockets_df=existing_dockets_df,
+                run_id=run_id,
+                raw_lookup=outcome.raw_lookup,
+                raw_dir=source_path.parent,
+            )
 
-        all_quarantine_df = pd.concat(
-            [outcome.quarantine_df, dedup_q_df], ignore_index=True
-        )
+            if displaced_dnos:
+                placeholders = ", ".join(["?"] * len(displaced_dnos))
+                conn.execute(
+                    f"DELETE FROM fct_dockets WHERE docket_no IN ({placeholders})",
+                    displaced_dnos,
+                )
 
-        rows_read = outcome.rows_read
-        rows_loaded = len(accepted_df)
-        rows_set_aside = len(all_quarantine_df)
-        assert rows_read == rows_loaded + rows_set_aside, (
-            f"Run reconciliation mismatch: {rows_read} != {rows_loaded} + {rows_set_aside}"
-        )
+            all_quarantine_df = pd.concat(
+                [outcome.quarantine_df, dedup_q_df], ignore_index=True
+            )
 
-        if not accepted_df.empty:
-            conn.register("accepted_view", accepted_df)
-            conn.execute("INSERT INTO fct_dockets SELECT * FROM accepted_view")
-            conn.unregister("accepted_view")
+            rows_read = outcome.rows_read
+            rows_loaded = len(accepted_df)
+            # Reconcile this file's rows (excluding cross-file rows displaced from earlier files)
+            displaced_count = len(displaced_dnos)
+            rows_set_aside = len(all_quarantine_df) - displaced_count
+            assert rows_read == rows_loaded + rows_set_aside, (
+                f"Run reconciliation mismatch: {rows_read} != {rows_loaded} + {rows_set_aside}"
+            )
 
-        if not all_quarantine_df.empty:
-            conn.register("quarantine_view", all_quarantine_df)
-            conn.execute("INSERT INTO quarantine_dockets SELECT * FROM quarantine_view")
-            conn.unregister("quarantine_view")
+            if not accepted_df.empty:
+                conn.register("accepted_view", accepted_df)
+                conn.execute("INSERT INTO fct_dockets SELECT * FROM accepted_view")
+                conn.unregister("accepted_view")
+
+            if not all_quarantine_df.empty:
+                conn.register("quarantine_view", all_quarantine_df)
+                conn.execute("INSERT INTO quarantine_dockets SELECT * FROM quarantine_view")
+                conn.unregister("quarantine_view")
+
+            finished_at = datetime.now(timezone.utc)
+            duration = (finished_at - started_at).total_seconds()
+            notes = f"Loaded {rows_loaded} clean dockets; set aside {rows_set_aside} rows."
+
+            conn.execute(
+                """
+                INSERT INTO ops_pipeline_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    run_id,
+                    started_at.replace(tzinfo=None),
+                    finished_at.replace(tzinfo=None),
+                    duration,
+                    source_file,
+                    file_hash,
+                    target_month,
+                    rows_read,
+                    rows_loaded,
+                    rows_set_aside,
+                    "SUCCESS",
+                    notes,
+                ],
+            )
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
 
         # Sync PII-free Parquet artifacts from authoritative DuckDB tables
-        full_clean = conn.execute("SELECT * FROM fct_dockets ORDER BY logged_at_ts, docket_no").fetchdf()
+        full_clean = conn.execute(
+            "SELECT * FROM fct_dockets ORDER BY logged_at_ts, docket_no"
+        ).fetchdf()
         full_quarantine = conn.execute(
             "SELECT * FROM quarantine_dockets ORDER BY source_file, source_row_number"
         ).fetchdf()
         full_clean.to_parquet(paths.clean_dir / "clean_dockets.parquet", index=False)
         full_quarantine.to_parquet(paths.quarantine_dir / "quarantine_dockets.parquet", index=False)
-
-        finished_at = datetime.now(timezone.utc)
-        duration = (finished_at - started_at).total_seconds()
-        notes = f"Loaded {rows_loaded} clean dockets; set aside {rows_set_aside} rows."
-
-        conn.execute(
-            """
-            INSERT INTO ops_pipeline_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                run_id,
-                started_at.replace(tzinfo=None),
-                finished_at.replace(tzinfo=None),
-                duration,
-                source_file,
-                file_hash,
-                target_month,
-                rows_read,
-                rows_loaded,
-                rows_set_aside,
-                "SUCCESS",
-                notes,
-            ],
-        )
 
         return IngestRunResult(
             run_id=run_id,
@@ -382,5 +494,7 @@ def ingest_all_months(
     """Ingest all monthly docket CSVs (`VUVL_dockets_20*.csv`) in any order."""
     paths = WorkspacePaths.from_root(project_root)
     target_raw = raw_dir or paths.raw_dir
+    if not target_raw.is_dir():
+        raise FileNotFoundError(f"Raw directory not found: {target_raw}")
     files = sorted(target_raw.glob("VUVL_dockets_20*.csv"), reverse=reverse_order)
     return [ingest_month(f, project_root=paths.project_root) for f in files]
