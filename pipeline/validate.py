@@ -1,7 +1,7 @@
 """Week 2 extension point for structured docket validation and quarantine.
 
 Scheduled for Week 2 using Pandera schemas and explicit reason codes.
-See docs/DATA_QUALITY_RULES.md and docs/REQUIREMENTS.md (R4-R7) for the
+See docs/design/DATA_QUALITY_RULES.md and docs/requirements/REQUIREMENTS.md (R4-R7) for the
 proposed validation rules and quarantine contract.
 """
 
