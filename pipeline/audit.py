@@ -1,4 +1,4 @@
-﻿"""Read-only SQL acceptance audit and BRD parity checks for CivicPulse Phase 1.
+"""Read-only SQL acceptance audit and BRD parity checks for CivicPulse Phase 1.
 
 Provides reproducible AC-03, AC-04 (schema-column check), and AC-06 parity
 verification against a built DuckDB analytical warehouse without modifying data.

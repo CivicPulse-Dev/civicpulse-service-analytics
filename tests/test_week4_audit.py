@@ -1,4 +1,4 @@
-﻿"""Week 4 synthetic acceptance audit tests covering AC-03, AC-04, and AC-06."""
+"""Week 4 synthetic acceptance audit tests covering AC-03, AC-04, and AC-06."""
 
 from __future__ import annotations
 
