@@ -50,12 +50,13 @@ def test_ci_workflow_uses_node24_actions_and_least_privilege() -> None:
 
 @pytest.mark.skipif(IN_CONTAINER, reason="Dockerfile is intentionally excluded from runtime Docker image.")
 def test_dockerfile_prepares_non_root_runtime_with_week3_dirs() -> None:
-    """Verify Dockerfile copies sql/ and metrics/ and drops root privileges."""
+    """Verify Dockerfile copies sql/, metrics/, and dashboard/ and drops root privileges."""
     dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert re.search(r"(?m)^FROM python:3\.11-slim\s*$", dockerfile)
     assert "COPY pipeline ./pipeline" in dockerfile
     assert "COPY sql ./sql" in dockerfile
     assert "COPY metrics ./metrics" in dockerfile
+    assert "COPY dashboard ./dashboard" in dockerfile
     assert "COPY data ./data" in dockerfile
     assert re.search(r"(?m)^USER civicpulse\s*$", dockerfile)
     assert 'CMD ["python", "-m", "pipeline"]' in dockerfile
@@ -159,11 +160,11 @@ def test_git_check_ignore_blocks_sensitive_and_generated_paths() -> None:
 
 @pytest.mark.skipif(not IN_CONTAINER, reason="Container runtime hygiene checks run inside Docker.")
 def test_container_runs_non_root_with_clean_app_tree() -> None:
-    """Verify containerized /app runs non-root with sql/ and metrics/ and zero leaked artifacts."""
+    """Verify containerized /app runs non-root with sql/, metrics/, and dashboard/ and zero leaked artifacts."""
     if hasattr(os, "geteuid"):
         assert os.geteuid() != 0
 
-    for rel_dir in ("pipeline", "sql", "metrics", "data/raw", "data/clean", "data/quarantine", "data/warehouse"):
+    for rel_dir in ("pipeline", "sql", "metrics", "dashboard", "data/raw", "data/clean", "data/quarantine", "data/warehouse"):
         assert (REPO_ROOT / rel_dir).is_dir()
 
     for forbidden_dir in (".git", ".github", ".venv", "docs", "notebooks", "reports"):
