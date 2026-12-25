@@ -35,3 +35,15 @@ def test_missing_file_shows_error(tmp_path, monkeypatch):
     app = run_app(monkeypatch, tmp_path / "none.duckdb")
     assert not app.exception
     assert "No database" in app.error[0].value
+
+def test_missing_column_shows_error(tmp_path, monkeypatch):
+    db_path = tmp_path / "partial.duckdb"
+    with duckdb.connect(str(db_path)) as conn:
+        conn.execute(
+            "CREATE TABLE fct_dockets_enriched AS "
+            "SELECT DATE '2026-07-01' AS logged_date_key"
+        )
+    app = run_app(monkeypatch, db_path)
+    assert not app.exception
+    assert "incomplete" in app.error[0].value
+
