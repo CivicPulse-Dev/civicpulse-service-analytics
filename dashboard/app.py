@@ -10,7 +10,11 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.append(str(ROOT))
 
-from metrics import QueryFilter, compute_docket_kpis  # noqa: E402
+from metrics import (  # noqa: E402
+    QueryFilter,
+    compute_docket_kpis,
+    compute_subdivision_ranking,
+)
 
 DEFAULT_DB = ROOT / "data" / "warehouse" / "civicpulse_synthetic_dev.duckdb"
 DB_PATH = Path(os.environ.get("CIVICPULSE_DB", DEFAULT_DB))
@@ -70,6 +74,7 @@ with duckdb.connect(str(DB_PATH), read_only=True) as conn:
         subdivisions=subdivisions,
     )
     kpis = compute_docket_kpis(conn, filters)
+    ranking = compute_subdivision_ranking(conn, filters)
 
 received, open_now, within = st.columns(3)
 received.metric("Dockets received", kpis["volume_received"])
@@ -77,3 +82,16 @@ open_now.metric("Still open", kpis["open_pending_count"])
 pct = kpis["pct_within_std_of_received"]
 within.metric("Within standard", "n/a" if pct is None else f"{pct:.1f}%")
 st.caption("The percentage leaves out dockets whose standard is not yet known.")
+
+st.subheader("Subdivision ranking (lowest within standard first)")
+columns = {
+    "subdivision_key": "Subdivision",
+    "effective_area_class": "Area",
+    "volume_received": "Received",
+    "open_pending_count": "Open",
+    "late_count": "Late",
+    "pct_within_std_of_received": "Within standard (%)",
+}
+table = ranking[list(columns)].rename(columns=columns)
+st.dataframe(table, hide_index=True)
+
