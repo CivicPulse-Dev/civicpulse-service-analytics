@@ -4,6 +4,15 @@ Maintains an auditable timeline across repository milestones, Pull Requests, con
 
 ---
 
+## [Week 4 R19 Classification Scenarios & Sensitivity Configuration] — 26 December 2026 (`feat/week4-r19-classification-sensitivity`)
+
+### Added & Documented
+- Implemented configurable `R19` subdivision classification presets in [pipeline/warehouse.py](../../pipeline/warehouse.py) (`--classification-scenario`: `confirmed_only`, `scenario_a_six_rural`, `scenario_b_three_rural`) to model mentor-advised assumption scenarios transparently without altering confirmed client baselines or hardcoding assumptions inside `metrics/` or `dashboard/`.
+- Extended `dim_subdivision.class_status` (`sql/schema/03_dim_subdivision.sql`) with `'ASSUMED'` and `fct_dockets_enriched.area_class_source` (`sql/transformations/03_build_fct_dockets_enriched.sql`) with `'SUBDIVISION_ASSUMED'`, ensuring assumed classifications remain explicitly distinguishable from client-confirmed subdivisions (`BUTIBORI`, `HINGNA`, `KAMPTEE`), `AG_OVERRIDE_RURAL`, `UNALLOCATED`, and unobserved `OPEN` divisions.
+- Recorded build-time scenario status (`r19_classification_scenario`, `PROVISIONAL` vs `CONFIRMED`) in `ops_rule_config` while keeping `R20` planned shutdowns and blank-feeder inference strictly guarded pending data/confirmation.
+
+---
+
 ## [Week 1 Closure Cleanup & Ownership Handover] — 12 December 2026 (`PR #4` local updates)
 
 ### Client Documentation Handover

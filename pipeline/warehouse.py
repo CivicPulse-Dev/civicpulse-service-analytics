@@ -6,7 +6,7 @@ import argparse
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Mapping, Sequence
+from typing import Literal, Mapping, Sequence
 
 import duckdb
 import pandas as pd
@@ -51,6 +51,54 @@ KNOWN_VUVL_SUBDIVISIONS: tuple[str, ...] = (
     "TRIMURTI NAGAR",
     "UMRED",
 )
+
+R19ClassificationScenario = Literal[
+    "confirmed_only",
+    "scenario_a_six_rural",
+    "scenario_b_three_rural",
+]
+R19_CLASSIFICATION_SCENARIOS: tuple[str, ...] = (
+    "confirmed_only",
+    "scenario_a_six_rural",
+    "scenario_b_three_rural",
+)
+
+SCENARIO_A_RURAL_SUBDIVISIONS: tuple[str, ...] = (
+    "BUTIBORI",
+    "HINGNA",
+    "KAMPTEE",
+    "KATOL",
+    "SAONER",
+    "UMRED",
+)
+SCENARIO_A_URBAN_SUBDIVISIONS: tuple[str, ...] = tuple(
+    sub for sub in KNOWN_VUVL_SUBDIVISIONS if sub not in SCENARIO_A_RURAL_SUBDIVISIONS
+)
+SCENARIO_B_RURAL_SUBDIVISIONS: tuple[str, ...] = CONFIRMED_RURAL_SUBDIVISIONS
+SCENARIO_B_URBAN_SUBDIVISIONS: tuple[str, ...] = tuple(
+    sub for sub in KNOWN_VUVL_SUBDIVISIONS if sub not in SCENARIO_B_RURAL_SUBDIVISIONS
+)
+
+
+def resolve_r19_classification_overrides(
+    scenario: str | None = "confirmed_only",
+) -> dict[str, str]:
+    """Return canonical R19 subdivision area-class mappings for a named scenario."""
+    key = (scenario or "confirmed_only").strip().lower()
+    if key not in R19_CLASSIFICATION_SCENARIOS:
+        raise WarehouseContractError(
+            f"Unsupported R19 classification_scenario '{scenario}'. "
+            f"Allowed: {R19_CLASSIFICATION_SCENARIOS}"
+        )
+    if key == "confirmed_only":
+        return {}
+    if key == "scenario_a_six_rural":
+        mapping = {sub: "RURAL" for sub in SCENARIO_A_RURAL_SUBDIVISIONS}
+        mapping.update({sub: "URBAN" for sub in SCENARIO_A_URBAN_SUBDIVISIONS})
+        return mapping
+    mapping = {sub: "RURAL" for sub in SCENARIO_B_RURAL_SUBDIVISIONS}
+    mapping.update({sub: "URBAN" for sub in SCENARIO_B_URBAN_SUBDIVISIONS})
+    return mapping
 
 CANONICAL_REPORT_LABELS: dict[str, str] = {
     "NO SUPPLY": "No supply (individual)",
@@ -101,6 +149,7 @@ class WarehouseBuildConfig:
     as_of_cutoff: datetime | str
     targets_path: Path | None = None
     targets_df: pd.DataFrame | None = None
+    classification_scenario: R19ClassificationScenario = "confirmed_only"
     subdivision_overrides: Mapping[str, str] | None = None
     planned_shutdown_df: pd.DataFrame | None = None
     cluster_gap_minutes: float = 30.0
@@ -117,6 +166,27 @@ class WarehouseBuildConfig:
         if not text:
             raise WarehouseContractError("as_of_cutoff must be a non-empty timestamp string.")
         return pd.Timestamp(text).to_pydatetime().replace(tzinfo=None)
+
+    def resolved_classification_scenario(self) -> R19ClassificationScenario:
+        """Validate and normalize the configured R19 classification scenario name."""
+        name = str(self.classification_scenario).strip().lower()
+        if name not in R19_CLASSIFICATION_SCENARIOS:
+            raise WarehouseContractError(
+                f"Unsupported R19 classification_scenario '{self.classification_scenario}'. "
+                f"Allowed: {R19_CLASSIFICATION_SCENARIOS}"
+            )
+        return name  # type: ignore[return-value]
+
+    def effective_subdivision_overrides(self) -> dict[str, str]:
+        """Combine scenario presets with any explicit custom overrides, validating entries."""
+        merged = resolve_r19_classification_overrides(self.resolved_classification_scenario())
+        for raw_key, raw_val in (self.subdivision_overrides or {}).items():
+            key = str(raw_key).strip().upper()
+            val = str(raw_val).strip().upper()
+            if key == "UNALLOCATED" and val != "UNALLOCATED":
+                raise WarehouseContractError("Cannot override UNALLOCATED away from UNALLOCATED.")
+            merged[key] = val
+        return merged
 
 
 @dataclass(frozen=True)
@@ -271,6 +341,8 @@ def validate_upstream_fct_dockets(conn: duckdb.DuckDBPyConnection) -> int:
 def _build_subdivision_df(
     conn: duckdb.DuckDBPyConnection,
     overrides: Mapping[str, str] | None,
+    *,
+    scenario: R19ClassificationScenario = "confirmed_only",
 ) -> pd.DataFrame:
     observed = {
         str(r[0]).strip().upper()
@@ -284,7 +356,10 @@ def _build_subdivision_df(
             raise WarehouseContractError(
                 f"Invalid area_class '{val}' for subdivision '{key}'. Allowed: {sorted(allowed_classes)}"
             )
+        if key == "UNALLOCATED" and val != "UNALLOCATED":
+            raise WarehouseContractError("Cannot override UNALLOCATED away from UNALLOCATED.")
 
+    preset_map = resolve_r19_classification_overrides(scenario)
     all_keys = sorted(set(KNOWN_VUVL_SUBDIVISIONS) | {"UNALLOCATED"} | observed | set(override_norm))
     rows: list[dict[str, str]] = []
     for key in all_keys:
@@ -294,8 +369,26 @@ def _build_subdivision_df(
             ref = "BRD Section 11.5 (Blank subdivision mapped to Unallocated)"
         elif key in override_norm:
             area_class = override_norm[key]
-            status = "CONFIRMED" if area_class in {"URBAN", "RURAL"} else "OPEN"
-            ref = "Configured subdivision override"
+            if key in CONFIRMED_RURAL_SUBDIVISIONS and area_class == "RURAL":
+                status = "CONFIRMED"
+                ref = "Client reply (PR #5 Section 2.4)"
+            elif area_class in {"URBAN", "RURAL"}:
+                status = "ASSUMED"
+                if scenario != "confirmed_only" and preset_map.get(key) == area_class:
+                    desc = (
+                        "Scenario A primary assumption (6 rural / 8 urban)"
+                        if scenario == "scenario_a_six_rural"
+                        else "Scenario B sensitivity assumption (3 rural / 11 urban)"
+                    )
+                    ref = f"Assumed (R19 {desc} — mentor-advised pending client confirmation)"
+                else:
+                    ref = "Assumed (Configured subdivision override — unconfirmed by client)"
+            elif area_class == "UNALLOCATED":
+                status = "UNALLOCATED"
+                ref = "Configured UNALLOCATED mapping"
+            else:
+                status = "OPEN"
+                ref = "Awaiting written client classification (BRD Open Point 4 / PR #5 Section 2.4)"
         elif key in CONFIRMED_RURAL_SUBDIVISIONS:
             area_class = "RURAL"
             status = "CONFIRMED"
@@ -342,9 +435,12 @@ def build_warehouse_on_connection(
 
     paths = WorkspacePaths.from_root(project_root)
     cutoff_dt = config.normalized_cutoff_timestamp()
+    scenario_name = config.resolved_classification_scenario()
+    effective_overrides = config.effective_subdivision_overrides()
+    has_custom_overrides = bool(config.subdivision_overrides)
     upstream_rows = validate_upstream_fct_dockets(conn)
     targets_df = load_category_targets(config, paths)
-    subdiv_df = _build_subdivision_df(conn, config.subdivision_overrides)
+    subdiv_df = _build_subdivision_df(conn, effective_overrides, scenario=scenario_name)
 
     # Verify all upstream canonical natures exist in targets lookup
     upstream_natures = {
@@ -426,6 +522,17 @@ def build_warehouse_on_connection(
                 "rule_status": "CONFIRMED" if planned_shutdown_loaded else "BLOCKED",
                 "source_reference": "BRD R20 / Section 14",
                 "notes": "Missing shutdown data keeps is_planned_shutdown NULL (never auto-FALSE).",
+            },
+            {
+                "config_key": "r19_classification_scenario",
+                "config_value": scenario_name if (scenario_name != "confirmed_only" or not has_custom_overrides) else "custom_overrides",
+                "value_type": "VARCHAR",
+                "rule_status": "CONFIRMED" if (scenario_name == "confirmed_only" and not has_custom_overrides) else "PROVISIONAL",
+                "source_reference": "BRD Open Point 4 / PR #5 Section 2.4 / Mentor-advised Scenario A-B",
+                "notes": (
+                    "Confirmed baseline keeps unconfirmed 11 subdivisions OPEN; Scenario A/B assign "
+                    "ASSUMED classifications to remaining recognized subdivisions pending client confirmation."
+                ),
             },
             {
                 "config_key": "client_change_request_status",
@@ -619,6 +726,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Enable shift-change evaluation ONLY when upstream timestamp normalization (incl. Aug UTC->IST) is verified.",
     )
+    parser.add_argument(
+        "--classification-scenario",
+        choices=R19_CLASSIFICATION_SCENARIOS,
+        default="confirmed_only",
+        help=(
+            "R19 subdivision classification mode: 'confirmed_only' (default baseline, 11 OPEN), "
+            "'scenario_a_six_rural' (6 rural / 8 urban assumed), or 'scenario_b_three_rural' (3 rural / 11 urban assumed)."
+        ),
+    )
     return parser
 
 
@@ -668,6 +784,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             config=WarehouseBuildConfig(
                 as_of_cutoff=args.cutoff,
                 targets_path=targets_path,
+                classification_scenario=args.classification_scenario,
                 timestamps_normalized_verified=args.timestamps_verified,
             ),
             db_path=resolved_db,
@@ -678,7 +795,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     print(f"[WAREHOUSE] Built {res.db_path}")
     print(
-        f"cutoff={res.as_of_cutoff_ts} | timestamps_verified={args.timestamps_verified} | "
+        f"cutoff={res.as_of_cutoff_ts} | scenario={args.classification_scenario} | "
+        f"timestamps_verified={args.timestamps_verified} | "
         f"upstream={res.upstream_dockets_read} | enriched={res.dockets_enriched_built} | "
         f"events={res.feeder_events_built} | daily_rows={res.daily_positions_built} | "
         f"evaluated={res.evaluated_dockets} | unknown_elig={res.unknown_eligibility_dockets} | "

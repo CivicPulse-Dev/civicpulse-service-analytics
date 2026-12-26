@@ -102,3 +102,21 @@ Read-only inspection of the supplied archive confirmed:
 - **Order-independent monthly loading (`R1`):** Each monthly file writes a self-contained partition keyed by `source_file` / `logged_year_month` before running warehouse SQL rebuilds. Loading `2026_07` before `2025_11` produces the exact same final state.
 - **Idempotency & Corrected File Replacement (`R2`, `AC-02`, `CP-P1-SDD-001` §7.1):** `ops_pipeline_runs` tracks `file_sha256` alongside a deterministic partition/merge policy. Re-loading an identical file leaves business tables unchanged (recording a new operational log entry is allowed). When an authorized corrected monthly file arrives (`R2` *"lose no corrections"*), atomically replace affected partitions, recompute affected downstream facts, and preserve traceable version history.
 - **Statement stability (`R23`, `AC-06`):** Because BRD 11.1 assigns a docket to the month in which it was logged (`LOGGED_AT`), and monthly SoP statements evaluate a fixed reporting cut-off (pending confirmed cut-off semantics with team/client), loading later months (e.g., October 2026) will not retroactively alter April 2026's historical monthly statement.
+
+## 5. R19 Subdivision Classification Scenarios & Provenance (`pipeline.warehouse`)
+
+Because direct client confirmation on the remaining 11 subdivisions (`BRD Open Point 4` / `R19`) is unavailable, the warehouse supports three explicit, auditable classification configurations via `--classification-scenario` and `WarehouseBuildConfig.classification_scenario` (recorded in `ops_rule_config` as `r19_classification_scenario` and per subdivision in `dim_subdivision`):
+
+| Scenario Key | Rural Subdivisions | Urban Subdivisions | Provenance (`class_status` / `area_class_source`) | Unallocated & Unknowns |
+| --- | --- | --- | --- | --- |
+| `confirmed_only` *(default baseline)* | `BUTIBORI`, `HINGNA`, `KAMPTEE` | None (`11` remain `OPEN`) | Confirmed 3: `CONFIRMED` / `SUBDIVISION_CONFIRMED`; others: `OPEN` / `SUBDIVISION_OPEN` | Preserved (`UNALLOCATED` / `OPEN`) |
+| `scenario_a_six_rural` *(primary assumption)* | `BUTIBORI`, `HINGNA`, `KAMPTEE`, `KATOL`, `SAONER`, `UMRED` | `DHARAMPETH`, `GANDHIBAGH`, `MAHAL`, `MANEWADA`, `NANDANVAN`, `SADAR`, `SITABULDI`, `TRIMURTI NAGAR` | Confirmed 3: `CONFIRMED`; assumed `11` (`3` rural + `8` urban): `ASSUMED` / `SUBDIVISION_ASSUMED` | Preserved (`UNALLOCATED` / `OPEN`) |
+| `scenario_b_three_rural` *(sensitivity check)* | `BUTIBORI`, `HINGNA`, `KAMPTEE` | Remaining `11` recognized subdivisions (including `KATOL`, `SAONER`, `UMRED`) | Confirmed 3: `CONFIRMED`; assumed `11` urban: `ASSUMED` / `SUBDIVISION_ASSUMED` | Preserved (`UNALLOCATED` / `OPEN`) |
+
+- **Agricultural override & planned shutdowns:** `CONS_CAT = 'AG'` continues receiving `effective_area_class = 'RURAL'` (`area_class_source = 'AG_OVERRIDE_RURAL'`) in all scenarios; `dim_planned_shutdown` (`R20`) and `blank_feeder_inference_enabled` (`Open Point 2`) remain provisional/disabled until confirmed data arrives.
+- **Reproducible commands:**
+  ```powershell
+  python -m pipeline.warehouse --db <prepared_client.duckdb> --cutoff "2026-10-31 23:59:59" --targets <targets.csv> --timestamps-verified --classification-scenario confirmed_only
+  python -m pipeline.warehouse --db <prepared_client.duckdb> --cutoff "2026-10-31 23:59:59" --targets <targets.csv> --timestamps-verified --classification-scenario scenario_a_six_rural
+  python -m pipeline.warehouse --db <prepared_client.duckdb> --cutoff "2026-10-31 23:59:59" --targets <targets.csv> --timestamps-verified --classification-scenario scenario_b_three_rural
+  ```

@@ -67,6 +67,7 @@ base AS (
         CASE
             WHEN d.cons_cat = 'AG' THEN 'AG_OVERRIDE_RURAL'
             WHEN s.class_status = 'CONFIRMED' THEN 'SUBDIVISION_CONFIRMED'
+            WHEN s.class_status = 'ASSUMED' THEN 'SUBDIVISION_ASSUMED'
             WHEN s.area_class = 'UNALLOCATED' THEN 'UNALLOCATED'
             ELSE 'SUBDIVISION_OPEN'
         END AS area_class_source,
