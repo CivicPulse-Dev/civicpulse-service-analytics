@@ -14,7 +14,7 @@ promotes validated outputs atomically only when every stage passes:
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime, timezone
 import hashlib
 import importlib
@@ -43,10 +43,7 @@ from metrics import (
 from pipeline.config import WorkspacePaths
 from pipeline.ingest import get_ingestion_contract
 from pipeline.privacy import PrivacyVerificationReport, run_privacy_verification
-from pipeline.synthetic_dev_db import (
-    DEFAULT_SYNTHETIC_CUTOFF,
-    SYNTHETIC_DEV_SUBDIVISION_OVERRIDES,
-)
+from pipeline.synthetic_dev_db import DEFAULT_SYNTHETIC_CUTOFF
 from pipeline.warehouse import (
     WarehouseBuildConfig,
     WarehouseBuildResult,
@@ -57,6 +54,12 @@ from pipeline.warehouse import (
 RebuildMode = Literal["synthetic", "client"]
 IngestFn = Callable[[Path, Path], object]
 AuditFn = Callable[[Path, Path | None, str], object]
+
+ALLOWED_CLASSIFICATION_SCENARIOS: tuple[str, ...] = (
+    "confirmed_only",
+    "scenario_a_six_rural",
+    "scenario_b_three_rural",
+)
 
 DEFAULT_SYNTHETIC_REBUILD_DB_NAME = "civicpulse_synthetic_rebuild.duckdb"
 PROTECTED_SYNTHETIC_DEV_DB_NAME = "civicpulse_synthetic_dev.duckdb"
@@ -109,6 +112,7 @@ class RebuildSummary:
     within_std_count: int
     privacy_status: str
     timestamps_verified: bool
+    classification_scenario: str = "confirmed_only"
 
 
 def _sha256_file(path: Path) -> str:
@@ -275,6 +279,7 @@ def run_rebuild(
     summary_log_path: Path | None = None,
     as_of_cutoff: str | None = None,
     timestamps_verified: bool | None = None,
+    classification_scenario: str = "confirmed_only",
     subdivision_overrides: Mapping[str, str] | None = None,
     planned_shutdown_df: pd.DataFrame | None = None,
     baseline_db_path: Path | None = None,
@@ -288,6 +293,22 @@ def run_rebuild(
 
     if mode not in {"synthetic", "client"}:
         raise RebuildPipelineError(f"Unsupported rebuild mode: {mode!r}")
+
+    normalized_scenario = str(classification_scenario or "confirmed_only").strip().lower()
+    if normalized_scenario not in ALLOWED_CLASSIFICATION_SCENARIOS:
+        raise RebuildPipelineError(
+            f"Unsupported classification_scenario '{classification_scenario}'. "
+            f"Allowed: {ALLOWED_CLASSIFICATION_SCENARIOS}"
+        )
+
+    supports_r19_scenario = any(
+        f.name == "classification_scenario" for f in fields(WarehouseBuildConfig)
+    )
+    if normalized_scenario != "confirmed_only" and not supports_r19_scenario:
+        raise RebuildPipelineError(
+            f"Selected classification_scenario '{normalized_scenario}' requires R19 warehouse support "
+            "(pending feat/week4-r19-classification-sensitivity integration)."
+        )
 
     if mode == "client":
         if raw_dir is None:
@@ -303,11 +324,7 @@ def run_rebuild(
     else:
         effective_cutoff = as_of_cutoff or DEFAULT_SYNTHETIC_CUTOFF
         effective_ts_verified = True if timestamps_verified is None else bool(timestamps_verified)
-        effective_overrides = (
-            subdivision_overrides
-            if subdivision_overrides is not None
-            else SYNTHETIC_DEV_SUBDIVISION_OVERRIDES
-        )
+        effective_overrides = subdivision_overrides
         default_db = paths.warehouse_dir / DEFAULT_SYNTHETIC_REBUILD_DB_NAME
 
     target_db = (output_db_path or default_db).resolve()
@@ -406,14 +423,17 @@ def run_rebuild(
             )
 
         # Stage 4: Warehouse construction
+        wh_kwargs: dict[str, object] = {
+            "as_of_cutoff": effective_cutoff,
+            "targets_path": effective_targets,
+            "subdivision_overrides": effective_overrides,
+            "planned_shutdown_df": planned_shutdown_df,
+            "timestamps_normalized_verified": effective_ts_verified,
+        }
+        if supports_r19_scenario:
+            wh_kwargs["classification_scenario"] = normalized_scenario
         wh_result: WarehouseBuildResult = build_warehouse(
-            WarehouseBuildConfig(
-                as_of_cutoff=effective_cutoff,
-                targets_path=effective_targets,
-                subdivision_overrides=effective_overrides,
-                planned_shutdown_df=planned_shutdown_df,
-                timestamps_normalized_verified=effective_ts_verified,
-            ),
+            WarehouseBuildConfig(**wh_kwargs),  # type: ignore[arg-type]
             db_path=staged_db,
             project_root=paths.project_root,
         )
@@ -445,6 +465,7 @@ def run_rebuild(
         staged_log = stage_logs_dir / "rebuild_summary.json"
         payload = {
             "mode": mode,
+            "classification_scenario": normalized_scenario,
             "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "as_of_cutoff_ts": wh_result.as_of_cutoff_ts,
             "source_files_checked": len(source_csvs),
@@ -508,6 +529,7 @@ def run_rebuild(
         within_std_count=int(kpis["within_std_count"]),
         privacy_status="PASS",
         timestamps_verified=effective_ts_verified,
+        classification_scenario=normalized_scenario,
     )
 
 
@@ -547,10 +569,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Explicitly confirm upstream timestamp normalization (shift-change evaluation).",
     )
     parser.add_argument(
+        "--classification-scenario",
+        choices=ALLOWED_CLASSIFICATION_SCENARIOS,
+        default="confirmed_only",
+        help=(
+            "R19 subdivision classification mode (default: 'confirmed_only' safe baseline; "
+            "'scenario_a_six_rural' primary assumption; 'scenario_b_three_rural' sensitivity)."
+        ),
+    )
+    parser.add_argument(
         "--subdivision-overrides-json",
         type=Path,
         default=None,
-        help="Optional JSON mapping confirmed subdivision classifications.",
+        help="Optional JSON mapping subdivision area-class overrides.",
     )
     parser.add_argument(
         "--planned-shutdown-csv",
@@ -591,6 +622,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             summary_log_path=args.summary_log,
             as_of_cutoff=args.cutoff,
             timestamps_verified=args.timestamps_verified,
+            classification_scenario=args.classification_scenario,
             subdivision_overrides=overrides,
             planned_shutdown_df=shutdown_df,
             baseline_db_path=args.baseline_db,
@@ -601,7 +633,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"[REBUILD][FAIL] {exc}", file=sys.stderr)
         return 1
 
-    print(f"[REBUILD][PASS] mode={summary.mode} | db={summary.db_path}")
+    print(
+        f"[REBUILD][PASS] mode={summary.mode} | scenario={summary.classification_scenario} | "
+        f"db={summary.db_path}"
+    )
     print(
         f"cutoff={summary.as_of_cutoff_ts} | sources={summary.source_files_checked} | "
         f"fct_dockets={summary.fct_dockets_rows} | quarantine={summary.quarantine_rows} | "

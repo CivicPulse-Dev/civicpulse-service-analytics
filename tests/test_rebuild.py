@@ -339,3 +339,111 @@ def test_rebuild_aborts_on_failure_and_pii_leak_preserving_existing_outputs(tmp_
         )
     assert not missing_pq_db.exists()
     assert baseline.fct_dockets_rows == 7
+
+
+def test_rebuild_classification_scenario_default_validation_and_forwarding(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Verify safe default confirmed_only, invalid scenario rejection, and R19 forwarding."""
+    from dataclasses import dataclass, fields
+    from pipeline.warehouse import WarehouseBuildConfig
+
+    # 1. Invalid scenario name is rejected explicitly
+    with pytest.raises(RebuildPipelineError, match="Unsupported classification_scenario"):
+        run_rebuild(
+            mode="synthetic",
+            project_root=REPO_ROOT,
+            output_db_path=tmp_path / "bad_scen.duckdb",
+            clean_dir=tmp_path / "clean",
+            quarantine_dir=tmp_path / "quar",
+            classification_scenario="bogus_scenario",
+            ingest_fn=_test_ingest_csvs,
+            audit_fn=_test_noop_audit,
+        )
+
+    # 2. Safe default is confirmed_only (never silently enables unconfirmed overrides)
+    default_summary = run_rebuild(
+        mode="synthetic",
+        project_root=REPO_ROOT,
+        output_db_path=tmp_path / "default_scen.duckdb",
+        clean_dir=tmp_path / "clean_def",
+        quarantine_dir=tmp_path / "quar_def",
+        summary_log_path=tmp_path / "default_summary.json",
+        ingest_fn=_test_ingest_csvs,
+        audit_fn=_test_noop_audit,
+    )
+    assert default_summary.classification_scenario == "confirmed_only"
+
+    # 3. Non-default scenarios fail loudly if WarehouseBuildConfig lacks R19 support,
+    # and forward cleanly when WarehouseBuildConfig exposes classification_scenario.
+    has_r19 = any(f.name == "classification_scenario" for f in fields(WarehouseBuildConfig))
+    if not has_r19:
+        with pytest.raises(RebuildPipelineError, match="requires R19 warehouse support"):
+            run_rebuild(
+                mode="synthetic",
+                project_root=REPO_ROOT,
+                output_db_path=tmp_path / "needs_r19.duckdb",
+                clean_dir=tmp_path / "clean_need",
+                quarantine_dir=tmp_path / "quar_need",
+                classification_scenario="scenario_a_six_rural",
+                ingest_fn=_test_ingest_csvs,
+                audit_fn=_test_noop_audit,
+            )
+
+        captured_configs: list[object] = []
+
+        @dataclass(frozen=True)
+        class _R19MockConfig:
+            as_of_cutoff: object
+            targets_path: object = None
+            subdivision_overrides: object = None
+            planned_shutdown_df: object = None
+            timestamps_normalized_verified: bool = False
+            classification_scenario: str = "confirmed_only"
+
+        def _fake_build_wh(cfg, db_path, project_root=None):
+            captured_configs.append(cfg)
+            return build_warehouse(
+                WarehouseBuildConfig(
+                    as_of_cutoff=cfg.as_of_cutoff,
+                    targets_path=cfg.targets_path,
+                    subdivision_overrides=cfg.subdivision_overrides,
+                    planned_shutdown_df=cfg.planned_shutdown_df,
+                    timestamps_normalized_verified=cfg.timestamps_normalized_verified,
+                ),
+                db_path=db_path,
+                project_root=project_root,
+            )
+
+        from pipeline.warehouse import build_warehouse
+
+        monkeypatch.setattr("pipeline.rebuild.WarehouseBuildConfig", _R19MockConfig)
+        monkeypatch.setattr("pipeline.rebuild.build_warehouse", _fake_build_wh)
+        fwd_summary = run_rebuild(
+            mode="synthetic",
+            project_root=REPO_ROOT,
+            output_db_path=tmp_path / "fwd.duckdb",
+            clean_dir=tmp_path / "clean_fwd",
+            quarantine_dir=tmp_path / "quar_fwd",
+            summary_log_path=tmp_path / "fwd_summary.json",
+            classification_scenario="scenario_a_six_rural",
+            ingest_fn=_test_ingest_csvs,
+            audit_fn=_test_noop_audit,
+        )
+        assert fwd_summary.classification_scenario == "scenario_a_six_rural"
+        assert captured_configs[0].classification_scenario == "scenario_a_six_rural"
+    else:
+        for scen in ("scenario_a_six_rural", "scenario_b_three_rural"):
+            scen_db = tmp_path / f"real_{scen}.duckdb"
+            scen_sum = run_rebuild(
+                mode="synthetic",
+                project_root=REPO_ROOT,
+                output_db_path=scen_db,
+                clean_dir=tmp_path / f"clean_{scen}",
+                quarantine_dir=tmp_path / f"quar_{scen}",
+                summary_log_path=tmp_path / f"sum_{scen}.json",
+                classification_scenario=scen,
+                ingest_fn=_test_ingest_csvs,
+                audit_fn=_test_noop_audit,
+            )
+            assert scen_sum.classification_scenario == scen
