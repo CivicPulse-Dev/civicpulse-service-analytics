@@ -45,8 +45,9 @@ def test_privacy_passes_clean_synthetic_warehouse_without_false_positives(tmp_pa
         }
     ).to_parquet(quar_dir / "quarantine_dockets.parquet", index=False)
 
+    repo_root = Path(__file__).resolve().parent.parent
     report = run_privacy_verification(
-        project_root=Path(__file__).resolve().parent.parent,
+        project_root=repo_root,
         db_path=db_path,
         clean_dir=clean_dir,
         quarantine_dir=quar_dir,
@@ -59,7 +60,8 @@ def test_privacy_passes_clean_synthetic_warehouse_without_false_positives(tmp_pa
     assert statuses["duckdb_content"] == "PASS"
     assert statuses["parquet_outputs"] == "PASS"
     assert statuses["dashboard_fields"] == "PASS"
-    assert statuses["git_tracked_files"] == "PASS"
+    expected_git = "PASS" if (repo_root / ".git").exists() else "UNAVAILABLE"
+    assert statuses["git_tracked_files"] == expected_git
     assert statuses["logs_and_reports"] == "UNAVAILABLE"
     assert statuses["known_source_values"] == "UNAVAILABLE"
 
