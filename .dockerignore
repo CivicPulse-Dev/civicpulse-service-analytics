@@ -1,9 +1,16 @@
-# Version control and virtual environments
+# Version control, CI, and virtual environments
 .git/
+.gitattributes
+.gitignore
 .github/
 .venv/
 venv/
 ENV/
+Dockerfile
+.dockerignore
+Makefile
+README.md
+CONTRIBUTING.md
 
 # Python caches
 __pycache__/
@@ -12,15 +19,27 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
-# Confidential client files and raw/derived data
+# Confidential client files, archives, credentials, and raw/derived data
 *.pdf
 *.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar
 *.csv
 *.parquet
 *.duckdb
-*.duckdb.wal
+*.duckdb.*
 *.db
 *.sqlite
+*.sqlite3
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+.secrets/
 data/raw/*
 !data/raw/.gitkeep
 data/clean/*
@@ -30,12 +49,14 @@ data/quarantine/*
 data/warehouse/*
 !data/warehouse/.gitkeep
 
-# Local docs, notebooks, tests, and logs not needed in runtime image
+# Local docs, notebooks, tests, OS junk, and logs not needed in runtime image
 docs/
 notebooks/
 reports/
 tests/
 logs/
 *.log
+.DS_Store
+Thumbs.db
 .env
 .env.*

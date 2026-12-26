@@ -1,12 +1,22 @@
 PYTHON ?= python
+DOCKER_IMAGE ?= civicpulse:dev
 
-.PHONY: pipeline test ingest validate warehouse dashboard rebuild clean
+.PHONY: pipeline test docker-build docker-run docker-test ingest validate warehouse dashboard rebuild clean
 
 pipeline:
 	@$(PYTHON) -m pipeline
 
 test:
-	@$(PYTHON) -m pytest -q
+	@$(PYTHON) -m pytest -v
+
+docker-build:
+	@docker build -t $(DOCKER_IMAGE) .
+
+docker-run:
+	@docker run --rm $(DOCKER_IMAGE)
+
+docker-test: docker-build
+	@docker run --rm -v "$(CURDIR)/tests:/app/tests:ro" $(DOCKER_IMAGE) python -m pytest -v
 
 ingest:
 	@$(PYTHON) -c "import sys; sys.exit('Reserved target: make ingest is scheduled for Week 2.')"
