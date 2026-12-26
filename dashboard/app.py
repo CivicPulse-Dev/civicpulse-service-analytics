@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import duckdb
+import pandas as pd
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -12,6 +13,7 @@ sys.path.append(str(ROOT))
 
 from metrics import (  # noqa: E402
     QueryFilter,
+    compute_daily_backlog_trend,
     compute_docket_kpis,
     compute_subdivision_ranking,
 )
@@ -53,6 +55,10 @@ with duckdb.connect(str(DB_PATH), read_only=True) as conn:
     first, last = conn.execute(
         "SELECT MIN(logged_date_key), MAX(logged_date_key) FROM fct_dockets_enriched"
     ).fetchone()
+    cutoff = conn.execute(
+        "SELECT CAST(MAX(as_of_cutoff_ts) AS DATE) FROM agg_daily_docket_position"
+    ).fetchone()[0]
+    last = max(last, cutoff)  # keep quiet days up to the reporting cutoff
 
     st.sidebar.header("Filters")
     dates = st.sidebar.date_input(
@@ -75,6 +81,9 @@ with duckdb.connect(str(DB_PATH), read_only=True) as conn:
     )
     kpis = compute_docket_kpis(conn, filters)
     ranking = compute_subdivision_ranking(conn, filters)
+    trend = compute_daily_backlog_trend(
+        conn, dates[0], dates[1], subdivisions, natures
+    )
 
 received, open_now, within = st.columns(3)
 received.metric("Dockets received", kpis["volume_received"])
@@ -84,6 +93,10 @@ within.metric("Within standard", "n/a" if pct is None else f"{pct:.1f}%")
 st.caption("The percentage leaves out dockets whose standard is not yet known.")
 
 st.subheader("Subdivision ranking (lowest within standard first)")
+st.caption(
+    "Includes dockets logged before the start date, so it can differ "
+    "from 'Still open' above."
+)
 columns = {
     "subdivision_key": "Subdivision",
     "effective_area_class": "Area",
@@ -94,4 +107,13 @@ columns = {
 }
 table = ranking[list(columns)].rename(columns=columns)
 st.dataframe(table, hide_index=True)
+
+# The daily table has no row for a quiet day, so add those days as zero.
+days = pd.date_range(dates[0], dates[1])
+trend["date_key"] = pd.to_datetime(trend["date_key"]).dt.normalize()
+daily = trend.set_index("date_key").reindex(days, fill_value=0)
+st.subheader("Daily dockets logged")
+st.line_chart(daily["opened_count"], y_label="Dockets logged")
+st.subheader("Backlog: dockets open at the end of each day")
+st.line_chart(daily["still_open_eod_count"], y_label="Open dockets")
 
