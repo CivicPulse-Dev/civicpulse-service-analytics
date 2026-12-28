@@ -28,6 +28,13 @@ def check_database():
         with duckdb.connect(str(DB_PATH), read_only=True) as conn:
             query = "SELECT COUNT(logged_date_key) FROM fct_dockets_enriched"
             count = conn.execute(query).fetchone()[0]
+            if count > 0:
+                # Try every query once, so a missing column or table shows up here.
+                options(conn, "nature_canonical")
+                options(conn, "subdivision_key")
+                compute_docket_kpis(conn)
+                compute_subdivision_ranking(conn)
+                compute_daily_backlog_trend(conn)
     except duckdb.Error:
         st.error("The database is invalid or incomplete. Please rebuild it.")
         st.stop()
