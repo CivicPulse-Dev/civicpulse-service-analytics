@@ -14,9 +14,12 @@ Scope distinction:
 from __future__ import annotations
 
 import argparse
+import calendar
 from dataclasses import dataclass
+from datetime import datetime
 import math
 from pathlib import Path
+import re
 from typing import Literal, Sequence
 
 import duckdb
@@ -30,7 +33,11 @@ from metrics import (
     compute_urban_rural_comparison,
     compute_weekly_docket_position,
 )
-from pipeline.warehouse import FORBIDDEN_PII_COLUMNS
+from pipeline.warehouse import (
+    FORBIDDEN_PII_COLUMNS,
+    WarehouseBuildConfig,
+    build_warehouse_on_connection,
+)
 
 FreezeStatus = Literal["PASS", "FAIL", "NOT RUN"]
 
@@ -333,11 +340,75 @@ def verify_month_freeze(
         )
 
 
+def _verify_self_freeze_in_memory(
+    conn: duckdb.DuckDBPyConnection,
+    month: str,
+) -> None:
+    """Verify month-end cutoff invariance against an ephemeral in-memory baseline snapshot."""
+    clean_month = month.strip()
+    if not re.fullmatch(r"\d{4}-\d{2}", clean_month):
+        raise AuditVerificationError(f"Invalid --freeze-month '{month}'; expected YYYY-MM.")
+    year_num, mon_num = map(int, clean_month.split("-"))
+    last_day = calendar.monthrange(year_num, mon_num)[1]
+    cutoff_str = f"{year_num:04d}-{mon_num:02d}-{last_day:02d} 23:59:59"
+
+    dockets_df = conn.execute(
+        "SELECT * FROM fct_dockets WHERE logged_at_ts <= CAST(? AS TIMESTAMP)",
+        [cutoff_str],
+    ).fetchdf()
+    if dockets_df.empty:
+        raise AuditVerificationError(
+            f"Database contains 0 upstream fct_dockets rows on or before '{cutoff_str}'."
+        )
+
+    targets_df = conn.execute(
+        "SELECT canonical_nature AS NATURE, urban_target_hrs AS URBAN_HRS, rural_target_hrs AS RURAL_HRS "
+        "FROM dim_category"
+    ).fetchdf()
+    subdiv_rows = conn.execute("SELECT subdivision_key, area_class FROM dim_subdivision").fetchall()
+    subdivision_overrides = {
+        str(k): str(v)
+        for k, v in subdiv_rows
+        if str(k) != "UNALLOCATED" and str(v) in {"URBAN", "RURAL"}
+    }
+    cfg_rows = conn.execute("SELECT config_key, config_value FROM ops_rule_config").fetchall()
+    cfg_map = {str(k): str(v) for k, v in cfg_rows}
+
+    shutdown_df: pd.DataFrame | None = None
+    if cfg_map.get("planned_shutdown_loaded", "false").lower() == "true":
+        shutdown_df = conn.execute("SELECT * FROM dim_planned_shutdown").fetchdf()
+
+    mem_conn = duckdb.connect(":memory:")
+    try:
+        mem_conn.register("_tmp_upstream", dockets_df)
+        mem_conn.execute("CREATE TABLE fct_dockets AS SELECT * FROM _tmp_upstream")
+        mem_conn.unregister("_tmp_upstream")
+        build_warehouse_on_connection(
+            mem_conn,
+            WarehouseBuildConfig(
+                as_of_cutoff=cutoff_str,
+                targets_df=targets_df,
+                subdivision_overrides=subdivision_overrides or None,
+                planned_shutdown_df=shutdown_df,
+                cluster_gap_minutes=float(cfg_map.get("feeder_cluster_gap_minutes", "30.0")),
+                event_restored_threshold_pct=float(cfg_map.get("event_restored_threshold_pct", "0.80")),
+                timestamps_normalized_verified=(
+                    cfg_map.get("timestamps_normalized_verified", "false").lower() == "true"
+                ),
+            ),
+        )
+        verify_month_freeze(mem_conn, conn, month=clean_month)
+    finally:
+        mem_conn.close()
+
+
 def run_warehouse_audit(
     db_path: Path,
     *,
     baseline_db_path: Path | None = None,
     freeze_month: str = "2026-04",
+    verify_self_freeze: bool = False,
+    require_month_freeze: bool = False,
 ) -> WarehouseAuditSummary:
     """Run read-only AC-03/AC-04/AC-06 SQL parity and invariant checks against DuckDB."""
     resolved = db_path.resolve()
@@ -400,6 +471,18 @@ def run_warehouse_audit(
                 freeze_detail = f"Month '{freeze_month}' SoP statement matched baseline"
             finally:
                 base_conn.close()
+        elif verify_self_freeze:
+            _verify_self_freeze_in_memory(conn, month=freeze_month)
+            freeze_status = "PASS"
+            freeze_detail = (
+                f"Month '{freeze_month}' SoP matched ephemeral cutoff snapshot "
+                "(self-contained; independent --baseline-db recommended for cross-load checks)"
+            )
+        elif require_month_freeze:
+            raise AuditVerificationError(
+                "Month-freeze acceptance check is required (--require-freeze); "
+                "provide --baseline-db <april.duckdb> or --self-freeze."
+            )
 
         return WarehouseAuditSummary(
             db_path=str(resolved),
@@ -432,8 +515,8 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         epilog=(
             "Examples:\n"
-            "  python -m pipeline.audit --db data/warehouse/civicpulse_synthetic_dev.duckdb\n"
-            "  python -m pipeline.audit --db april_oct.duckdb --baseline-db april.duckdb --freeze-month 2026-04\n\n"
+            "  python -m pipeline.audit --db data/warehouse/civicpulse_synthetic_dev.duckdb --self-freeze --require-freeze\n"
+            "  python -m pipeline.audit --db april_oct.duckdb --baseline-db april.duckdb --freeze-month 2026-04 --require-freeze\n\n"
             "Note: Auditing synthetic DBs validates logic only; final client acceptance requires Stage B raw-to-warehouse data."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -449,7 +532,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--freeze-month",
         type=str,
         default="2026-04",
-        help="Target YYYY-MM month for optional freeze comparison (default: 2026-04).",
+        help="Target YYYY-MM month for freeze comparison (default: 2026-04).",
+    )
+    parser.add_argument(
+        "--self-freeze",
+        action="store_true",
+        default=False,
+        help="Verify month-end cutoff freeze using an in-memory snapshot when --baseline-db is omitted.",
+    )
+    parser.add_argument(
+        "--require-freeze",
+        action="store_true",
+        default=False,
+        help="Fail with nonzero exit if month-freeze verification did not run.",
     )
     return parser
 
@@ -464,6 +559,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.db,
             baseline_db_path=args.baseline_db,
             freeze_month=args.freeze_month,
+            verify_self_freeze=args.self_freeze,
+            require_month_freeze=args.require_freeze,
         )
     except (FileNotFoundError, AuditVerificationError, duckdb.Error, ValueError) as exc:
         print(f"[AUDIT][FAIL] month_freeze=FAIL_OR_ABORTED | {exc}", file=sys.stderr)

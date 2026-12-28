@@ -234,3 +234,48 @@ def test_audit_detects_all_six_deliberate_corruption_scenarios(tmp_path: Path) -
     assert audit_main(["--db", str(freeze_db), "--baseline-db", str(clean_db), "--freeze-month", "2026-04"]) == 1
     with pytest.raises(AuditVerificationError, match="changed after subsequent load"):
         run_warehouse_audit(freeze_db, baseline_db_path=clean_db, freeze_month="2026-04")
+
+
+def test_audit_require_freeze_and_self_freeze_behavior(tmp_path: Path) -> None:
+    """Verify --require-freeze rejects NOT RUN and --self-freeze catches retroactive drift."""
+    oct_db = tmp_path / "oct_self.duckdb"
+    rows = [
+        ("SF-01", "2026-04-10 09:00:00", "2026-04-10 11:00:00", "2026-04", "NO SUPPLY", "BUTIBORI", "CLOSED", "APP", "F-SF-1", "RES", "", "f_apr.csv", 1, "b1"),
+        ("SF-02", "2026-04-10 09:20:00", "2026-05-02 10:00:00", "2026-04", "NO SUPPLY", "BUTIBORI", "CLOSED", "APP", "F-SF-1", "RES", "", "f_apr.csv", 2, "b1"),
+        ("SF-03", "2026-10-12 08:00:00", "2026-10-12 12:00:00", "2026-10", "NO SUPPLY", "BUTIBORI", "CLOSED", "APP", "F-SF-2", "RES", "", "f_oct.csv", 1, "b2"),
+    ]
+    _create_upstream_db(oct_db, rows)
+    build_warehouse(
+        config=WarehouseBuildConfig(
+            as_of_cutoff="2026-10-31 23:59:59",
+            targets_path=TARGETS_PATH,
+            timestamps_normalized_verified=True,
+        ),
+        db_path=oct_db,
+    )
+    pre_hash = hashlib.sha256(oct_db.read_bytes()).hexdigest()
+
+    # 1. --require-freeze without baseline or --self-freeze fails cleanly instead of NOT RUN
+    assert audit_main(["--db", str(oct_db), "--require-freeze"]) == 1
+
+    # 2. --self-freeze + --require-freeze passes read-only without mutating oct_db
+    summary = run_warehouse_audit(
+        oct_db,
+        freeze_month="2026-04",
+        verify_self_freeze=True,
+        require_month_freeze=True,
+    )
+    assert summary.month_freeze_status == "PASS"
+    assert "ephemeral cutoff snapshot" in summary.month_freeze_detail
+    assert hashlib.sha256(oct_db.read_bytes()).hexdigest() == pre_hash
+    assert audit_main(["--db", str(oct_db), "--self-freeze", "--require-freeze", "--freeze-month", "2026-04"]) == 0
+
+    # 3. Tampering closed 2026-04 enriched rows is caught by --self-freeze
+    bad_self = tmp_path / "bad_self.duckdb"
+    shutil.copy2(oct_db, bad_self)
+    with duckdb.connect(str(bad_self)) as conn:
+        conn.execute(
+            "UPDATE fct_dockets_enriched SET restoration_hours = 999.0, is_within_standard = FALSE "
+            "WHERE docket_no = 'SF-01'"
+        )
+    assert audit_main(["--db", str(bad_self), "--self-freeze", "--require-freeze", "--freeze-month", "2026-04"]) == 1
