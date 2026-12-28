@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Mapping
+from typing import Mapping, Sequence
 
 import duckdb
 import pandas as pd
@@ -59,6 +60,34 @@ CANONICAL_REPORT_LABELS: dict[str, str] = {
     "METER": "Meter complaint",
     "STREET LIGHT": "Street light",
 }
+
+WAREHOUSE_SCHEMA_SCRIPTS: tuple[str, ...] = (
+    "schema/01_ops_rule_config.sql",
+    "schema/02_dim_category.sql",
+    "schema/03_dim_subdivision.sql",
+    "schema/04_dim_calendar.sql",
+    "schema/05_dim_feeder.sql",
+    "schema/06_dim_planned_shutdown.sql",
+    "schema/07_fct_feeder_events.sql",
+    "schema/08_fct_dockets_enriched.sql",
+    "schema/09_agg_daily_docket_position.sql",
+)
+
+WAREHOUSE_TRANSFORMATION_SCRIPTS: tuple[str, ...] = (
+    "transformations/01a_populate_dim_calendar.sql",
+    "transformations/01b_populate_dim_feeder.sql",
+    "transformations/02_build_feeder_events.sql",
+    "transformations/03_build_fct_dockets_enriched.sql",
+    "transformations/04_build_agg_daily_docket_position.sql",
+)
+
+WAREHOUSE_VIEW_SCRIPTS: tuple[str, ...] = (
+    "views/01_vw_docket_kpi_summary.sql",
+    "views/02_vw_weekly_docket_position.sql",
+    "views/03_vw_sop_monthly_statement.sql",
+    "views/04_vw_feeder_event_kpis.sql",
+    "views/05_vw_missed_standard_dockets.sql",
+)
 
 
 class WarehouseContractError(ValueError):
@@ -448,10 +477,7 @@ def build_warehouse_on_connection(
         ):
             conn.execute(f"DROP TABLE IF EXISTS {tbl}")
 
-        for script_rel in (
-            "schema/01_dimensions.sql",
-            "schema/02_warehouse_tables.sql",
-        ):
+        for script_rel in WAREHOUSE_SCHEMA_SCRIPTS:
             _execute_sql_file(conn, paths.sql_dir / script_rel)
 
         conn.register("_tmp_config", config_rows)
@@ -487,15 +513,8 @@ def build_warehouse_on_connection(
         conn.unregister("_tmp_params")
 
         for script_rel in (
-            "transformations/01_populate_dimensions.sql",
-            "transformations/02_build_feeder_events.sql",
-            "transformations/03_build_fct_dockets_enriched.sql",
-            "transformations/04_build_agg_daily_docket_position.sql",
-            "views/01_vw_docket_kpi_summary.sql",
-            "views/02_vw_weekly_docket_position.sql",
-            "views/03_vw_sop_monthly_statement.sql",
-            "views/04_vw_feeder_event_kpis.sql",
-            "views/05_vw_missed_standard_dockets.sql",
+            *WAREHOUSE_TRANSFORMATION_SCRIPTS,
+            *WAREHOUSE_VIEW_SCRIPTS,
         ):
             _execute_sql_file(conn, paths.sql_dir / script_rel)
 
@@ -563,3 +582,110 @@ def build_warehouse(
         )
     finally:
         conn.close()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Create CLI parser for executing the analytical warehouse build on an existing DuckDB."""
+    parser = argparse.ArgumentParser(
+        prog="python -m pipeline.warehouse",
+        description=(
+            "Build and populate CivicPulse analytical DuckDB warehouse tables and views "
+            "from a separate existing DuckDB file containing upstream `fct_dockets`. "
+            "Atomically drops and rebuilds downstream warehouse tables and views only "
+            "(leaving `fct_dockets` and ingestion logs intact) under confirmed rules."
+        ),
+    )
+    parser.add_argument(
+        "--db",
+        type=Path,
+        required=True,
+        help="Path to an existing DuckDB file containing upstream `fct_dockets` (cannot be a synthetic_dev_db target).",
+    )
+    parser.add_argument(
+        "--cutoff",
+        type=str,
+        required=True,
+        help="Explicit as-of reporting cutoff timestamp (YYYY-MM-DD HH:MM:SS).",
+    )
+    parser.add_argument(
+        "--targets",
+        type=Path,
+        default=None,
+        help="Optional SLA targets CSV (defaults to tests/fixtures/sample_targets_synthetic.csv when available).",
+    )
+    parser.add_argument(
+        "--timestamps-verified",
+        action="store_true",
+        default=False,
+        help="Enable shift-change evaluation ONLY when upstream timestamp normalization (incl. Aug UTC->IST) is verified.",
+    )
+    return parser
+
+
+def _assert_not_synthetic_dev_db(db_path: Path) -> None:
+    """Protect synthetic-dev override DBs from unintended overwrites by confirmed-rules CLI builds."""
+    if not db_path.is_file():
+        return
+    try:
+        with duckdb.connect(str(db_path), read_only=True) as check_conn:
+            has_marker = (
+                check_conn.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM information_schema.tables
+                    WHERE table_schema = 'main'
+                      AND table_name = '_synthetic_dev_metadata'
+                    """
+                ).fetchone()[0]
+                > 0
+            )
+    except duckdb.Error as exc:
+        raise WarehouseContractError(f"Unable to open DuckDB file '{db_path}': {exc}") from exc
+
+    if has_marker:
+        raise WarehouseContractError(
+            f"Refusing to run confirmed-rules warehouse CLI on synthetic dev database '{db_path}'. "
+            "Use 'python -m pipeline.synthetic_dev_db --overwrite' for synthetic-development mode, "
+            "or pass a separate prepared DuckDB path."
+        )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run analytical warehouse build CLI cleanly against a prepared DuckDB file."""
+    import sys
+
+    args = build_parser().parse_args(list(argv) if argv is not None else None)
+    paths = WorkspacePaths.from_root(None)
+    default_targets = paths.project_root / "tests" / "fixtures" / "sample_targets_synthetic.csv"
+    targets_path = args.targets
+    if targets_path is None and default_targets.is_file():
+        targets_path = default_targets
+
+    resolved_db = args.db.resolve()
+    try:
+        _assert_not_synthetic_dev_db(resolved_db)
+        res = build_warehouse(
+            config=WarehouseBuildConfig(
+                as_of_cutoff=args.cutoff,
+                targets_path=targets_path,
+                timestamps_normalized_verified=args.timestamps_verified,
+            ),
+            db_path=resolved_db,
+        )
+    except (FileNotFoundError, WarehouseContractError, NotImplementedError, ValueError, duckdb.Error) as exc:
+        print(f"[WAREHOUSE][FAILED] {exc}", file=sys.stderr)
+        return 1
+
+    print(f"[WAREHOUSE] Built {res.db_path}")
+    print(
+        f"cutoff={res.as_of_cutoff_ts} | timestamps_verified={args.timestamps_verified} | "
+        f"upstream={res.upstream_dockets_read} | enriched={res.dockets_enriched_built} | "
+        f"events={res.feeder_events_built} | daily_rows={res.daily_positions_built} | "
+        f"evaluated={res.evaluated_dockets} | unknown_elig={res.unknown_eligibility_dockets} | "
+        f"excluded={res.excluded_shutdown_dockets} | open_pending={res.open_pending_dockets}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

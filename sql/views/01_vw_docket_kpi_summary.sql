@@ -119,4 +119,4 @@ SELECT
     ) AS p90_restoration_hours
 FROM fct_dockets_enriched
 GROUP BY subdivision_key, effective_area_class
-ORDER BY pct_within_std_of_received ASC NULLS LAST, late_count DESC, subdivision_key;
+ORDER BY pct_within_std_of_received ASC NULLS LAST, late_count DESC, subdivision_key, effective_area_class;

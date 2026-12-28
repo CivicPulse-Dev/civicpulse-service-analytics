@@ -33,7 +33,7 @@ All functions accept a `duckdb.DuckDBPyConnection` (read-only recommended for St
 - `compute_docket_kpis(conn, filters=QueryFilter(...))` → Returns dict with `volume_received`, `eligible_received_count`, `total_closed_count`, `open_pending_count`, `open_pending_evaluated_count`, `evaluated_closed_count`, `unknown_eligibility_count`, `excluded_shutdown_count`, `provisional_shutdown_unchecked_count`, `shift_change_close_count`, `unverified_timestamp_close_count`, `within_std_count`, `late_count`, `pct_within_std_of_received` (`1` decimal), `pct_within_std_of_closed` (`1` decimal), `median_restoration_hours` (`2` decimals), `p90_restoration_hours` (`2` decimals).
 - `compute_urban_rural_comparison(conn, filters=...)` → Urban vs Rural vs `OPEN` vs `UNALLOCATED` breakdown with full denominator columns (`eligible_received_count`, `evaluated_closed_count`, `open_pending_evaluated_count`, `unknown_eligibility_count`, `excluded_shutdown_count`, `pct_within_std_of_received`, `pct_within_std_of_closed`).
 - `compute_subdivision_ranking(conn, filters=...)` → Subdivision leaderboard ordered ascending by `pct_within_std_of_received`, exposing explicit denominators matching `vw_subdivision_performance`.
-- `compute_daily_backlog_trend(conn, start_date=None, end_date=None, subdivisions=None, natures=None, area_classes=None)` → Daily flow + EOD backlog + backlog age bands (`0–1d`, `1–3d`, `3–7d`, `>7d`), supporting `effective_area_class` filtering (including `AG_OVERRIDE -> RURAL`) without double counting.
+- `compute_daily_backlog_trend(conn, start_date=None, end_date=None, subdivisions=None, natures=None, area_classes=None, filters=None)` → Daily flow + EOD backlog + backlog age bands (`0–1d`, `1–3d`, `3–7d`, `>7d`), supporting `effective_area_class` filtering (including `AG_OVERRIDE -> RURAL`) and `QueryFilter` without double counting.
 - `compute_weekly_docket_position(conn, week_ending_date=None, subdivision_key=None)` → Directly backs `VUVL_report_formats.pdf` p. 1, exposing `effective_week_end_date`, `effective_reporting_cutoff_ts`, `is_partial_week`, and `as_of_cutoff_ts` for partial weeks.
 - `compute_sop_monthly_statement(conn, month=None, by_subdivision=False)` → Directly backs `VUVL_report_formats.pdf` p. 2 (`2` decimal `% within std.`).
 - `compute_feeder_event_summary(conn, subdivision_key=None, effective_area_class=None)` → Feeder-fault event summary (`R16`), exposing `eligible_event_count`, `unknown_eligibility_event_count`, and `evaluated_restored_event_count`.
@@ -66,16 +66,24 @@ Every aggregate SLA table and KPI dictionary follows explicit non-overlapping de
 Generate the isolated, git-ignored synthetic DuckDB development database locally:
 
 ```bash
-# Initial creation (writes to data/warehouse/civicpulse_synthetic_dev.duckdb)
+# 1. Synthetic-development mode (writes data/warehouse/civicpulse_synthetic_dev.duckdb with dev URBAN overrides)
 python -m pipeline.synthetic_dev_db
 
 # Refresh an existing verified synthetic DB safely via temporary-file swap
 python -m pipeline.synthetic_dev_db --overwrite
+
+# 2. Confirmed-rules standalone warehouse CLI on a SEPARATE prepared DuckDB containing upstream `fct_dockets`
+#    (do NOT point --db at civicpulse_synthetic_dev.duckdb; pass --timestamps-verified ONLY when timestamps are verified)
+python -m pipeline.warehouse --db <separate_prepared_duckdb_path> --cutoff "2026-07-31 23:59:59"
 ```
 
-- **Default output path (git-ignored):** `data/warehouse/civicpulse_synthetic_dev.duckdb`
-- **Optional flags:** `--output <path>`, `--cutoff "YYYY-MM-DD HH:MM:SS"` (default `2026-07-31 23:59:59`), and `--overwrite` (required to replace an already-existing verified synthetic database).
-- **Safety guard:** Refuses reserved production paths (such as `data/warehouse/civicpulse.duckdb` or any `civicpulse.duckdb` filename) even with `--overwrite`, refuses any existing file not positively identified as a CivicPulse synthetic dev DB, and never blindly deletes existing DB or WAL files on failure.
+- **Mode distinction (expected counts differ cleanly):**
+  - **Synthetic-development mode (`pipeline.synthetic_dev_db`):** Applies dev-only overrides (`DHARAMPETH = URBAN`, `SADAR = URBAN`) and verified synthetic timestamps (`19` evaluated closed, `3` unknown eligibility, `25` eligible received, `13` within standard = `52.0%`).
+  - **Confirmed-rules mode (`pipeline.warehouse --db <separate_db>`):** Uses confirmed client classifications only (`BUTIBORI`, `HINGNA`, `KAMPTEE` = `RURAL`; unconfirmed non-`AG` subdivisions stay `OPEN`) — producing `15` evaluated closed and `8` unknown eligibility on the same `28` synthetic rows, with `is_shift_change_close = NULL` (`UNVERIFIED_TIMESTAMPS`) unless `--timestamps-verified` is explicitly authorized and supplied.
+- **Standalone CLI write behavior & prerequisites (`pipeline.warehouse`):** Requires an existing non-synthetic DuckDB containing a valid 14-column `fct_dockets` table; atomically drops and rebuilds only the `9` downstream warehouse tables and `7` views inside `BEGIN TRANSACTION ... COMMIT` (rolling back on error, preserving `fct_dockets` and ingestion logs, and refusing synthetic-dev DB targets).
+- **Default dev output path (git-ignored):** `data/warehouse/civicpulse_synthetic_dev.duckdb`
+- **Optional synthetic flags:** `--output <path>`, `--cutoff "YYYY-MM-DD HH:MM:SS"` (default `2026-07-31 23:59:59`), and `--overwrite` (required to replace an already-existing verified synthetic database).
+- **Safety guard:** `pipeline.synthetic_dev_db` refuses reserved production paths (such as `data/warehouse/civicpulse.duckdb` or any `civicpulse.duckdb` filename) even with `--overwrite`, refuses any existing file not positively identified as a CivicPulse synthetic dev DB, and never blindly deletes existing DB or WAL files on failure.
 - **Dataset contents:** `28` wholly synthetic dockets (`SYN-DEV-0001` through `SYN-DEV-0028`) across `2026-03`–`2026-07`, `8` feeder events, `207` daily docket rows across `(date_key, subdivision_key, effective_area_class, nature_canonical)`, all `6` canonical categories, `OPEN`/`CLOSED`/`IN PROGRESS` states, `AG` consumer overrides (`AG_OVERRIDE`), `6` shift-change closures (`00:00`/`08:00`/`16:00`), all `4` backlog age bands, and `NULL` planned-shutdown status (`UNKNOWN_SHUTDOWN_LIST_MISSING`).
 - **Provisional dev-only overrides:** `pipeline/synthetic_dev_db.py` injects `SYNTHETIC_DEV_SUBDIVISION_OVERRIDES` (`DHARAMPETH = URBAN`, `SADAR = URBAN`) solely so the dashboard UI can exercise `URBAN` vs `RURAL` vs `OPEN` filters safely before client confirmation arrives. Do not treat those two overrides as confirmed client classification.
 
