@@ -8,6 +8,8 @@ import duckdb
 import pandas as pd
 import streamlit as st
 
+import subprocess
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.append(str(ROOT))
 
@@ -52,6 +54,12 @@ def options(conn, column):
 st.set_page_config(page_title="CivicPulse", layout="wide")
 st.title("CivicPulse: Restoration Performance")
 st.warning("Synthetic test data. These are not client figures.")
+
+# A fresh server has no database, so build the synthetic one on first start.
+if DB_PATH == DEFAULT_DB and not DB_PATH.exists():
+    subprocess.run(
+        [sys.executable, "-m", "pipeline.synthetic_dev_db"], cwd=ROOT, check=True
+    )
 
 if not DB_PATH.exists():
     st.error("No database. Run: python -m pipeline.synthetic_dev_db")
@@ -100,10 +108,7 @@ within.metric("Within standard", "n/a" if pct is None else f"{pct:.1f}%")
 st.caption("The percentage leaves out dockets whose standard is not yet known.")
 
 st.subheader("Subdivision ranking (lowest within standard first)")
-st.caption(
-    "Includes dockets logged before the start date, so it can differ "
-    "from 'Still open' above."
-)
+
 columns = {
     "subdivision_key": "Subdivision",
     "effective_area_class": "Area",
@@ -122,5 +127,9 @@ daily = trend.set_index("date_key").reindex(days, fill_value=0)
 st.subheader("Daily dockets logged")
 st.line_chart(daily["opened_count"], y_label="Dockets logged")
 st.subheader("Backlog: dockets open at the end of each day")
+st.caption(
+    "Includes dockets logged before the start date, so it can differ "
+    "from 'Still open' above."
+)
 st.line_chart(daily["still_open_eod_count"], y_label="Open dockets")
 
