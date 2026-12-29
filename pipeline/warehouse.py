@@ -34,7 +34,7 @@ FORBIDDEN_PII_COLUMNS: frozenset[str] = frozenset(
     {"CONSUMER_NAME", "CONTACT", "consumer_name", "contact", "phone", "mobile"}
 )
 
-CONFIRMED_RURAL_SUBDIVISIONS: tuple[str, ...] = ("BUTIBORI", "HINGNA", "KAMPTEE")
+ASSUMED_RURAL_SUBDIVISIONS: tuple[str, ...] = ("BUTIBORI", "HINGNA", "KAMPTEE")
 KNOWN_VUVL_SUBDIVISIONS: tuple[str, ...] = (
     "BUTIBORI",
     "DHARAMPETH",
@@ -54,15 +54,18 @@ KNOWN_VUVL_SUBDIVISIONS: tuple[str, ...] = (
 
 R19ClassificationScenario = Literal[
     "confirmed_only",
+    "three_rural_assumed_only",
     "scenario_a_six_rural",
     "scenario_b_three_rural",
 ]
 R19_CLASSIFICATION_SCENARIOS: tuple[str, ...] = (
     "confirmed_only",
+    "three_rural_assumed_only",
     "scenario_a_six_rural",
     "scenario_b_three_rural",
 )
 
+THREE_RURAL_ASSUMED_SUBDIVISIONS: tuple[str, ...] = ASSUMED_RURAL_SUBDIVISIONS
 SCENARIO_A_RURAL_SUBDIVISIONS: tuple[str, ...] = (
     "BUTIBORI",
     "HINGNA",
@@ -74,7 +77,7 @@ SCENARIO_A_RURAL_SUBDIVISIONS: tuple[str, ...] = (
 SCENARIO_A_URBAN_SUBDIVISIONS: tuple[str, ...] = tuple(
     sub for sub in KNOWN_VUVL_SUBDIVISIONS if sub not in SCENARIO_A_RURAL_SUBDIVISIONS
 )
-SCENARIO_B_RURAL_SUBDIVISIONS: tuple[str, ...] = CONFIRMED_RURAL_SUBDIVISIONS
+SCENARIO_B_RURAL_SUBDIVISIONS: tuple[str, ...] = ASSUMED_RURAL_SUBDIVISIONS
 SCENARIO_B_URBAN_SUBDIVISIONS: tuple[str, ...] = tuple(
     sub for sub in KNOWN_VUVL_SUBDIVISIONS if sub not in SCENARIO_B_RURAL_SUBDIVISIONS
 )
@@ -92,6 +95,8 @@ def resolve_r19_classification_overrides(
         )
     if key == "confirmed_only":
         return {}
+    if key == "three_rural_assumed_only":
+        return {sub: "RURAL" for sub in THREE_RURAL_ASSUMED_SUBDIVISIONS}
     if key == "scenario_a_six_rural":
         mapping = {sub: "RURAL" for sub in SCENARIO_A_RURAL_SUBDIVISIONS}
         mapping.update({sub: "URBAN" for sub in SCENARIO_A_URBAN_SUBDIVISIONS})
@@ -369,12 +374,14 @@ def _build_subdivision_df(
             ref = "BRD Section 11.5 (Blank subdivision mapped to Unallocated)"
         elif key in override_norm:
             area_class = override_norm[key]
-            if key in CONFIRMED_RURAL_SUBDIVISIONS and area_class == "RURAL":
-                status = "CONFIRMED"
-                ref = "Client reply (PR #5 Section 2.4)"
-            elif area_class in {"URBAN", "RURAL"}:
+            if area_class in {"URBAN", "RURAL"}:
                 status = "ASSUMED"
-                if scenario != "confirmed_only" and preset_map.get(key) == area_class:
+                if scenario == "three_rural_assumed_only" and preset_map.get(key) == area_class:
+                    ref = (
+                        "Assumed (3 rural subdivisions: BUTIBORI, HINGNA, KAMPTEE — "
+                        "team assumption pending written client classification; BRD Open Point 4)"
+                    )
+                elif scenario in {"scenario_a_six_rural", "scenario_b_three_rural"} and preset_map.get(key) == area_class:
                     desc = (
                         "Scenario A primary assumption (6 rural / 8 urban)"
                         if scenario == "scenario_a_six_rural"
@@ -388,15 +395,11 @@ def _build_subdivision_df(
                 ref = "Configured UNALLOCATED mapping"
             else:
                 status = "OPEN"
-                ref = "Awaiting written client classification (BRD Open Point 4 / PR #5 Section 2.4)"
-        elif key in CONFIRMED_RURAL_SUBDIVISIONS:
-            area_class = "RURAL"
-            status = "CONFIRMED"
-            ref = "Client reply (PR #5 Section 2.4)"
+                ref = "Awaiting written client classification (BRD Open Point 4)"
         else:
             area_class = "OPEN"
             status = "OPEN"
-            ref = "Awaiting written client classification (BRD Open Point 4 / PR #5 Section 2.4)"
+            ref = "Awaiting written client classification (BRD Open Point 4)"
 
         rows.append(
             {
@@ -528,10 +531,11 @@ def build_warehouse_on_connection(
                 "config_value": scenario_name if (scenario_name != "confirmed_only" or not has_custom_overrides) else "custom_overrides",
                 "value_type": "VARCHAR",
                 "rule_status": "CONFIRMED" if (scenario_name == "confirmed_only" and not has_custom_overrides) else "PROVISIONAL",
-                "source_reference": "BRD Open Point 4 / PR #5 Section 2.4 / Mentor-advised Scenario A-B",
+                "source_reference": "BRD Open Point 4 / Mentor-advised R19 scenarios (unconfirmed pending written client list)",
                 "notes": (
-                    "Confirmed baseline keeps unconfirmed 11 subdivisions OPEN; Scenario A/B assign "
-                    "ASSUMED classifications to remaining recognized subdivisions pending client confirmation."
+                    "Strict confirmed_only keeps all 14 unconfirmed subdivisions OPEN; "
+                    "three_rural_assumed_only, scenario_a_six_rural, and scenario_b_three_rural "
+                    "apply ASSUMED/PROVISIONAL classifications pending written client confirmation."
                 ),
             },
             {
@@ -699,7 +703,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Build and populate CivicPulse analytical DuckDB warehouse tables and views "
             "from a separate existing DuckDB file containing upstream `fct_dockets`. "
             "Atomically drops and rebuilds downstream warehouse tables and views only "
-            "(leaving `fct_dockets` and ingestion logs intact) under confirmed rules."
+            "(leaving `fct_dockets` and ingestion logs intact) under configured classification rules."
         ),
     )
     parser.add_argument(
@@ -731,8 +735,10 @@ def build_parser() -> argparse.ArgumentParser:
         choices=R19_CLASSIFICATION_SCENARIOS,
         default="confirmed_only",
         help=(
-            "R19 subdivision classification mode: 'confirmed_only' (default baseline, 11 OPEN), "
-            "'scenario_a_six_rural' (6 rural / 8 urban assumed), or 'scenario_b_three_rural' (3 rural / 11 urban assumed)."
+            "R19 subdivision classification mode: 'confirmed_only' (strict baseline, all 14 OPEN), "
+            "'three_rural_assumed_only' (BUTIBORI/HINGNA/KAMPTEE assumed RURAL, 11 OPEN), "
+            "'scenario_a_six_rural' (6 rural / 8 urban assumed), or "
+            "'scenario_b_three_rural' (3 rural / 11 urban assumed)."
         ),
     )
     return parser

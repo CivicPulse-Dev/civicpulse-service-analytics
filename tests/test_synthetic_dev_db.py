@@ -45,8 +45,21 @@ def test_synthetic_dev_database_supports_all_dashboard_queries(tmp_path: Path) -
         kpi_all = compute_docket_kpis(conn)
         kpi_no_sc = compute_docket_kpis(conn, QueryFilter(shift_change_mode="EXCLUDING_SHIFT_CHANGE"))
         assert kpi_all["volume_received"] == 28
+        assert kpi_all["open_pending_count"] == 7
+        assert kpi_all["pct_within_std_of_received"] == 52.0
         assert kpi_all["shift_change_close_count"] == 6
         assert kpi_no_sc["volume_received"] == 22
+
+        # Verify dev DB explicitly marks its 5 assumed subdivisions ASSUMED (zero CONFIRMED)
+        dim_sub = conn.execute(
+            "SELECT subdivision_key, class_status FROM dim_subdivision"
+        ).fetchdf().set_index("subdivision_key")
+        for sub in ("BUTIBORI", "HINGNA", "KAMPTEE", "DHARAMPETH", "SADAR"):
+            assert dim_sub.loc[sub, "class_status"] == "ASSUMED"
+        assert int((dim_sub["class_status"] == "CONFIRMED").sum()) == 0
+        assert conn.execute(
+            "SELECT config_value, rule_status FROM ops_rule_config WHERE config_key = 'r19_classification_scenario'"
+        ).fetchone() == ("three_rural_assumed_only", "PROVISIONAL")
         assert (
             kpi_all["eligible_received_count"]
             + kpi_all["unknown_eligibility_count"]

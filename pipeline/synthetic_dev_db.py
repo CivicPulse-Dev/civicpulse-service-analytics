@@ -46,9 +46,13 @@ RESERVED_PRODUCTION_DB_NAMES: frozenset[str] = frozenset(
 class SyntheticDatabaseError(RuntimeError):
     """Raised when synthetic database generation violates target safety or overwrite guards."""
 
-# Provisional subdivision overrides used strictly in the synthetic dev DB so
-# URBAN vs RURAL vs OPEN dashboard filters can all be exercised safely.
+# Explicit provisional subdivision assumptions used strictly in the synthetic dev DB
+# so URBAN vs RURAL vs OPEN dashboard filters and benchmark KPIs (28 / 7 / 52.0%)
+# can be exercised without relying on production defaults.
 SYNTHETIC_DEV_SUBDIVISION_OVERRIDES: dict[str, str] = {
+    "BUTIBORI": "RURAL",
+    "HINGNA": "RURAL",
+    "KAMPTEE": "RURAL",
     "DHARAMPETH": "URBAN",
     "SADAR": "URBAN",
 }
@@ -277,6 +281,7 @@ def generate_synthetic_dev_database(
             config=WarehouseBuildConfig(
                 as_of_cutoff=as_of_cutoff,
                 targets_path=targets_path,
+                classification_scenario="three_rural_assumed_only",
                 subdivision_overrides=SYNTHETIC_DEV_SUBDIVISION_OVERRIDES,
                 planned_shutdown_df=None,
                 timestamps_normalized_verified=True,

@@ -3,16 +3,16 @@
 --          `dim_subdivision` in DuckDB (BRD R8, R19).
 -- Grain:   1 row per canonical `subdivision_key` (including `UNALLOCATED`).
 -- Upstream Dependencies:
---   - Upstream `fct_dockets` distinct subdivisions, confirmed client list
---     (`BUTIBORI`, `HINGNA`, `KAMPTEE`), and optional explicit overrides.
+--   - Upstream `fct_dockets` distinct subdivisions and explicit R19 scenarios /
+--     overrides (no subdivisions are currently client-confirmed in writing).
 -- Assumptions & Provisional Rules:
---   - Confirmed rural subdivisions (`BUTIBORI`, `HINGNA`, `KAMPTEE`) carry
---     `class_status = 'CONFIRMED'`.
---   - Mentor-advised R19 assumption scenarios (Scenario A / Scenario B) or
---     explicit overrides carry `class_status = 'ASSUMED'` until written client
---     confirmation arrives (never represented as client-confirmed).
+--   - `class_status = 'CONFIRMED'` is reserved strictly for subdivisions backed
+--     by written client confirmation (none hardcoded currently).
+--   - Team/mentor R19 assumptions (`three_rural_assumed_only`, Scenario A,
+--     Scenario B) or explicit overrides carry `class_status = 'ASSUMED'` until
+--     written client confirmation arrives.
 --   - Unclassified subdivisions default to `area_class = 'OPEN'` and
---     `class_status = 'OPEN'` (BRD Open Point 4 / PR #5 Section 2.4).
+--     `class_status = 'OPEN'` (BRD Open Point 4).
 --   - Blank/missing raw subdivisions map to `UNALLOCATED` (BRD Section 11.5).
 -- =============================================================================
 

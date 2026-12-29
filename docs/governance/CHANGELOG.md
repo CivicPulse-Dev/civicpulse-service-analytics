@@ -4,12 +4,12 @@ Maintains an auditable timeline across repository milestones, Pull Requests, con
 
 ---
 
-## [Week 4 R19 Classification Scenarios & Sensitivity Configuration] — 26 December 2026 (`feat/week4-r19-classification-sensitivity`)
+## [Week 4 R19 Classification Scenarios & Provenance Correction] — 29 December 2026 (`feat/week4-r19-classification-sensitivity`)
 
-### Added & Documented
-- Implemented configurable `R19` subdivision classification presets in [pipeline/warehouse.py](../../pipeline/warehouse.py) (`--classification-scenario`: `confirmed_only`, `scenario_a_six_rural`, `scenario_b_three_rural`) to model mentor-advised assumption scenarios transparently without altering confirmed client baselines or hardcoding assumptions inside `metrics/` or `dashboard/`.
-- Extended `dim_subdivision.class_status` (`sql/schema/03_dim_subdivision.sql`) with `'ASSUMED'` and `fct_dockets_enriched.area_class_source` (`sql/transformations/03_build_fct_dockets_enriched.sql`) with `'SUBDIVISION_ASSUMED'`, ensuring assumed classifications remain explicitly distinguishable from client-confirmed subdivisions (`BUTIBORI`, `HINGNA`, `KAMPTEE`), `AG_OVERRIDE_RURAL`, `UNALLOCATED`, and unobserved `OPEN` divisions.
-- Recorded build-time scenario status (`r19_classification_scenario`, `PROVISIONAL` vs `CONFIRMED`) in `ops_rule_config` while keeping `R20` planned shutdowns and blank-feeder inference strictly guarded pending data/confirmation.
+### Added & Corrected
+- Implemented four configurable `R19` subdivision classification presets in [pipeline/warehouse.py](../../pipeline/warehouse.py) (`--classification-scenario`: `confirmed_only`, `three_rural_assumed_only`, `scenario_a_six_rural`, `scenario_b_three_rural`) to separate strict client-confirmed rules from team/mentor assumptions without hardcoding assumptions inside `metrics/` or `dashboard/`.
+- Corrected provenance per teammate clarification (`29 Dec`): `BUTIBORI`, `HINGNA`, and `KAMPTEE` are team assumptions (not a written client reply). Removed unsupported `"Client reply (PR #5 Section 2.4)"` claims from `pipeline/warehouse.py` and docs; strict `confirmed_only` now keeps all `14` unconfirmed subdivisions `OPEN`, while `three_rural_assumed_only`, Scenario A, and Scenario B tag all assumed subdivisions `class_status = 'ASSUMED'` / `area_class_source = 'SUBDIVISION_ASSUMED'` and `ops_rule_config.rule_status = 'PROVISIONAL'`.
+- Preserved `CONS_CAT = 'AG'` rural override (`AG_OVERRIDE_RURAL`), `UNALLOCATED` handling, `80%` feeder closure threshold, `R20` planned-shutdown guards, and explicit synthetic-dev assumptions in [pipeline/synthetic_dev_db.py](../../pipeline/synthetic_dev_db.py) (`28 / 7 / 52.0%`).
 
 ---
 
