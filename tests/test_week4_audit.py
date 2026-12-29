@@ -85,6 +85,7 @@ def test_ac06_storm_day_hand_count_and_april_invariant_after_october_load(tmp_pa
         config=WarehouseBuildConfig(
             as_of_cutoff="2026-04-30 23:59:59",
             targets_path=TARGETS_PATH,
+            subdivision_overrides={"BUTIBORI": "RURAL"},
             timestamps_normalized_verified=True,
         ),
         db_path=april_db,
@@ -119,6 +120,7 @@ def test_ac06_storm_day_hand_count_and_april_invariant_after_october_load(tmp_pa
         config=WarehouseBuildConfig(
             as_of_cutoff="2026-10-31 23:59:59",
             targets_path=TARGETS_PATH,
+            subdivision_overrides={"BUTIBORI": "RURAL"},
             timestamps_normalized_verified=True,
         ),
         db_path=oct_db,
@@ -249,6 +251,7 @@ def test_audit_require_freeze_and_self_freeze_behavior(tmp_path: Path) -> None:
         config=WarehouseBuildConfig(
             as_of_cutoff="2026-10-31 23:59:59",
             targets_path=TARGETS_PATH,
+            subdivision_overrides={"BUTIBORI": "RURAL"},
             timestamps_normalized_verified=True,
         ),
         db_path=oct_db,
