@@ -8,17 +8,16 @@ import duckdb
 import pandas as pd
 import streamlit as st
 
-import subprocess
-
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.append(str(ROOT))
-
+from dashboard.database import ensure_synthetic_database  # noqa: E402
 from metrics import (  # noqa: E402
     QueryFilter,
     compute_daily_backlog_trend,
     compute_docket_kpis,
     compute_subdivision_ranking,
 )
+from pipeline.synthetic_dev_db import is_verified_synthetic_dev_database  # noqa: E402
 
 DEFAULT_DB = ROOT / "data" / "warehouse" / "civicpulse_synthetic_dev.duckdb"
 DB_PATH = Path(os.environ.get("CIVICPULSE_DB", DEFAULT_DB))
@@ -56,16 +55,19 @@ st.title("CivicPulse: Restoration Performance")
 st.warning("Synthetic test data. These are not client figures.")
 
 # A fresh server has no database, so build the synthetic one on first start.
-if DB_PATH == DEFAULT_DB and not DB_PATH.exists():
-    subprocess.run(
-        [sys.executable, "-m", "pipeline.synthetic_dev_db"], cwd=ROOT, check=True
-    )
+if DB_PATH == DEFAULT_DB and not ensure_synthetic_database(DB_PATH):
+    st.error("The synthetic database could not be built. Please reload the page.")
+    st.stop()
 
 if not DB_PATH.exists():
     st.error("No database. Run: python -m pipeline.synthetic_dev_db")
     st.stop()
 
 check_database()
+if not is_verified_synthetic_dev_database(DB_PATH):
+    st.error("Only the verified synthetic database can be shown here.")
+    st.stop()
+
 with duckdb.connect(str(DB_PATH), read_only=True) as conn:
     first, last = conn.execute(
         "SELECT MIN(logged_date_key), MAX(logged_date_key) FROM fct_dockets_enriched"
