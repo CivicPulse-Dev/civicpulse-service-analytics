@@ -419,21 +419,23 @@ def test_rebuild_classification_scenario_default_validation_and_forwarding(
 
         monkeypatch.setattr("pipeline.rebuild.WarehouseBuildConfig", _R19MockConfig)
         monkeypatch.setattr("pipeline.rebuild.build_warehouse", _fake_build_wh)
-        fwd_summary = run_rebuild(
-            mode="synthetic",
-            project_root=REPO_ROOT,
-            output_db_path=tmp_path / "fwd.duckdb",
-            clean_dir=tmp_path / "clean_fwd",
-            quarantine_dir=tmp_path / "quar_fwd",
-            summary_log_path=tmp_path / "fwd_summary.json",
-            classification_scenario="scenario_a_six_rural",
-            ingest_fn=_test_ingest_csvs,
-            audit_fn=_test_noop_audit,
-        )
-        assert fwd_summary.classification_scenario == "scenario_a_six_rural"
-        assert captured_configs[0].classification_scenario == "scenario_a_six_rural"
+        for scen in ("three_rural_assumed_only", "scenario_a_six_rural", "scenario_b_three_rural"):
+            captured_configs.clear()
+            scen_summary = run_rebuild(
+                mode="synthetic",
+                project_root=REPO_ROOT,
+                output_db_path=tmp_path / f"fwd_{scen}.duckdb",
+                clean_dir=tmp_path / f"clean_fwd_{scen}",
+                quarantine_dir=tmp_path / f"quar_fwd_{scen}",
+                summary_log_path=tmp_path / f"fwd_summary_{scen}.json",
+                classification_scenario=scen,
+                ingest_fn=_test_ingest_csvs,
+                audit_fn=_test_noop_audit,
+            )
+            assert scen_summary.classification_scenario == scen
+            assert captured_configs[0].classification_scenario == scen
     else:
-        for scen in ("scenario_a_six_rural", "scenario_b_three_rural"):
+        for scen in ("three_rural_assumed_only", "scenario_a_six_rural", "scenario_b_three_rural"):
             scen_db = tmp_path / f"real_{scen}.duckdb"
             scen_sum = run_rebuild(
                 mode="synthetic",

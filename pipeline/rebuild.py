@@ -57,6 +57,7 @@ AuditFn = Callable[[Path, Path | None, str], object]
 
 ALLOWED_CLASSIFICATION_SCENARIOS: tuple[str, ...] = (
     "confirmed_only",
+    "three_rural_assumed_only",
     "scenario_a_six_rural",
     "scenario_b_three_rural",
 )
@@ -573,7 +574,8 @@ def build_parser() -> argparse.ArgumentParser:
         choices=ALLOWED_CLASSIFICATION_SCENARIOS,
         default="confirmed_only",
         help=(
-            "R19 subdivision classification mode (default: 'confirmed_only' safe baseline; "
+            "R19 subdivision classification mode (default: 'confirmed_only' strict baseline; "
+            "'three_rural_assumed_only' 3 rural assumed / 11 OPEN; "
             "'scenario_a_six_rural' primary assumption; 'scenario_b_three_rural' sensitivity)."
         ),
     )
