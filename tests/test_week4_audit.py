@@ -279,3 +279,32 @@ def test_audit_require_freeze_and_self_freeze_behavior(tmp_path: Path) -> None:
             "WHERE docket_no = 'SF-01'"
         )
     assert audit_main(["--db", str(bad_self), "--self-freeze", "--require-freeze", "--freeze-month", "2026-04"]) == 1
+
+
+def test_audit_self_freeze_propagates_custom_and_open_subdivision_overrides(tmp_path: Path) -> None:
+    """Verify --self-freeze preserves custom URBAN/RURAL/OPEN overrides from dim_subdivision."""
+    custom_db = tmp_path / "custom_overrides_oct.duckdb"
+    rows = [
+        ("OV-01", "2026-04-10 09:00:00", "2026-04-10 15:00:00", "2026-04", "NO SUPPLY", "BUTIBORI", "CLOSED", "APP", "F-OV-1", "RES", "", "f_apr.csv", 1, "b1"),
+        ("OV-02", "2026-04-12 09:00:00", "2026-04-12 12:00:00", "2026-04", "NO SUPPLY", "KATOL", "CLOSED", "APP", "F-OV-2", "RES", "", "f_apr.csv", 2, "b1"),
+        ("OV-03", "2026-10-05 09:00:00", "2026-10-05 11:00:00", "2026-10", "NO SUPPLY", "KATOL", "CLOSED", "APP", "F-OV-3", "RES", "", "f_oct.csv", 1, "b2"),
+    ]
+    _create_upstream_db(custom_db, rows)
+    build_warehouse(
+        config=WarehouseBuildConfig(
+            as_of_cutoff="2026-10-31 23:59:59",
+            targets_path=TARGETS_PATH,
+            subdivision_overrides={"BUTIBORI": "OPEN", "HINGNA": "OPEN", "KAMPTEE": "OPEN", "KATOL": "URBAN"},
+            timestamps_normalized_verified=True,
+        ),
+        db_path=custom_db,
+    )
+
+    summary = run_warehouse_audit(
+        custom_db,
+        freeze_month="2026-04",
+        verify_self_freeze=True,
+        require_month_freeze=True,
+    )
+    assert summary.month_freeze_status == "PASS"
+    assert audit_main(["--db", str(custom_db), "--self-freeze", "--require-freeze", "--freeze-month", "2026-04"]) == 0

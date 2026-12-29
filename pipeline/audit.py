@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import argparse
 import calendar
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime
 import math
 from pathlib import Path
@@ -369,7 +369,7 @@ def _verify_self_freeze_in_memory(
     subdivision_overrides = {
         str(k): str(v)
         for k, v in subdiv_rows
-        if str(k) != "UNALLOCATED" and str(v) in {"URBAN", "RURAL"}
+        if str(k) != "UNALLOCATED" and str(v) in {"URBAN", "RURAL", "OPEN"}
     }
     cfg_rows = conn.execute("SELECT config_key, config_value FROM ops_rule_config").fetchall()
     cfg_map = {str(k): str(v) for k, v in cfg_rows}
@@ -378,6 +378,25 @@ def _verify_self_freeze_in_memory(
     if cfg_map.get("planned_shutdown_loaded", "false").lower() == "true":
         shutdown_df = conn.execute("SELECT * FROM dim_planned_shutdown").fetchdf()
 
+    wh_kwargs: dict[str, object] = {
+        "as_of_cutoff": cutoff_str,
+        "targets_df": targets_df,
+        "subdivision_overrides": subdivision_overrides or None,
+        "planned_shutdown_df": shutdown_df,
+        "cluster_gap_minutes": float(cfg_map.get("feeder_cluster_gap_minutes", "30.0")),
+        "event_restored_threshold_pct": float(cfg_map.get("event_restored_threshold_pct", "0.80")),
+        "timestamps_normalized_verified": (
+            cfg_map.get("timestamps_normalized_verified", "false").lower() == "true"
+        ),
+    }
+    if any(f.name == "classification_scenario" for f in fields(WarehouseBuildConfig)):
+        import pipeline.warehouse as wh_mod
+
+        raw_scenario = cfg_map.get("r19_classification_scenario", "confirmed_only").strip().lower()
+        allowed_scenarios = getattr(wh_mod, "R19_CLASSIFICATION_SCENARIOS", ("confirmed_only",))
+        if raw_scenario in allowed_scenarios:
+            wh_kwargs["classification_scenario"] = raw_scenario
+
     mem_conn = duckdb.connect(":memory:")
     try:
         mem_conn.register("_tmp_upstream", dockets_df)
@@ -385,17 +404,7 @@ def _verify_self_freeze_in_memory(
         mem_conn.unregister("_tmp_upstream")
         build_warehouse_on_connection(
             mem_conn,
-            WarehouseBuildConfig(
-                as_of_cutoff=cutoff_str,
-                targets_df=targets_df,
-                subdivision_overrides=subdivision_overrides or None,
-                planned_shutdown_df=shutdown_df,
-                cluster_gap_minutes=float(cfg_map.get("feeder_cluster_gap_minutes", "30.0")),
-                event_restored_threshold_pct=float(cfg_map.get("event_restored_threshold_pct", "0.80")),
-                timestamps_normalized_verified=(
-                    cfg_map.get("timestamps_normalized_verified", "false").lower() == "true"
-                ),
-            ),
+            WarehouseBuildConfig(**wh_kwargs),  # type: ignore[arg-type]
         )
         verify_month_freeze(mem_conn, conn, month=clean_month)
     finally:
