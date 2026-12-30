@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 
 from pipeline.warehouse import (
+    ASSUMED_RURAL_SUBDIVISIONS,
     WAREHOUSE_SCHEMA_SCRIPTS,
     WAREHOUSE_TRANSFORMATION_SCRIPTS,
     WAREHOUSE_VIEW_SCRIPTS,
@@ -146,15 +147,15 @@ def test_blank_feeder_inference_and_invalid_overrides_fail_explicitly() -> None:
 
 
 def test_deterministic_rebuild_area_class_sla_boundaries_and_ag_override() -> None:
-    """Verify confirmed vs OPEN subdivisions, AG rural override, exact SLA boundary, and idempotent rebuild."""
+    """Verify strict OPEN default vs explicit assumed overrides, AG rural override, SLA boundaries, and idempotency."""
     conn = duckdb.connect(":memory:")
     rows = [
-        # Confirmed RURAL (HINGNA): 24h limit for NO SUPPLY -> 24.000h is within standard
+        # Assumed RURAL (HINGNA via three_rural_assumed_only): 24h limit for NO SUPPLY -> 24.000h is within standard
         _row("D-RUR-EXACT", "2026-04-01 10:00:00", "2026-04-02 10:00:00", subdivision="HINGNA", feeder="F-HIN-01", row_num=1),
-        # Confirmed URBAN override (DHARAMPETH): 4h limit -> 4.000h within, 4.100h late
+        # Assumed URBAN override (DHARAMPETH): 4h limit -> 4.000h within, 4.100h late
         _row("D-URB-EXACT", "2026-04-01 10:00:00", "2026-04-01 14:00:00", subdivision="DHARAMPETH", feeder="F-DHA-01", row_num=2),
         _row("D-URB-LATE", "2026-04-01 10:00:00", "2026-04-01 14:06:00", subdivision="DHARAMPETH", feeder="F-DHA-02", row_num=3),
-        # AG override on confirmed URBAN subdivision -> gets RURAL 24h limit (closes in 10h -> within!)
+        # AG override on URBAN override subdivision -> gets RURAL 24h limit (closes in 10h -> within!)
         _row("D-AG-URB", "2026-04-01 10:00:00", "2026-04-01 20:00:00", subdivision="DHARAMPETH", cons_cat="AG", feeder="F-DHA-03", row_num=4),
         # AG override on OPEN subdivision (SADAR) -> gets RURAL 24h limit
         _row("D-AG-OPEN", "2026-04-01 10:00:00", "2026-04-02 12:00:00", subdivision="SADAR", cons_cat="AG", feeder="F-SAD-01", row_num=5),
@@ -168,6 +169,7 @@ def test_deterministic_rebuild_area_class_sla_boundaries_and_ag_override() -> No
     cfg = WarehouseBuildConfig(
         as_of_cutoff=datetime(2026, 4, 30, 23, 59, 59),
         targets_path=TARGETS_FIXTURE,
+        classification_scenario="three_rural_assumed_only",
         subdivision_overrides={"DHARAMPETH": "URBAN"},
         timestamps_normalized_verified=True,
     )
@@ -205,12 +207,14 @@ def test_deterministic_rebuild_area_class_sla_boundaries_and_ag_override() -> No
         assert pd.isna(by_id.loc[unk_id, "is_planned_shutdown"])
         assert by_id.loc[unk_id, "shutdown_status"] == "UNKNOWN_SHUTDOWN_LIST_MISSING"
 
-    # Unconfirmed subdivisions stay OPEN in dim_subdivision
-    dim_sub = conn.execute("SELECT subdivision_key, area_class FROM dim_subdivision").fetchdf().set_index("subdivision_key")
-    assert dim_sub.loc["HINGNA", "area_class"] == "RURAL"
-    assert dim_sub.loc["KAMPTEE", "area_class"] == "RURAL"
-    assert dim_sub.loc["BUTIBORI", "area_class"] == "RURAL"
-    assert dim_sub.loc["DHARAMPETH", "area_class"] == "URBAN"
+    # Unconfirmed assumptions carry ASSUMED provenance; remaining subdivisions stay OPEN
+    dim_sub = conn.execute(
+        "SELECT subdivision_key, area_class, class_status FROM dim_subdivision"
+    ).fetchdf().set_index("subdivision_key")
+    assert (dim_sub.loc["HINGNA", "area_class"], dim_sub.loc["HINGNA", "class_status"]) == ("RURAL", "ASSUMED")
+    assert (dim_sub.loc["KAMPTEE", "area_class"], dim_sub.loc["KAMPTEE", "class_status"]) == ("RURAL", "ASSUMED")
+    assert (dim_sub.loc["BUTIBORI", "area_class"], dim_sub.loc["BUTIBORI", "class_status"]) == ("RURAL", "ASSUMED")
+    assert (dim_sub.loc["DHARAMPETH", "area_class"], dim_sub.loc["DHARAMPETH", "class_status"]) == ("URBAN", "ASSUMED")
     assert dim_sub.loc["SADAR", "area_class"] == "OPEN"
     assert dim_sub.loc["KATOL", "area_class"] == "OPEN"
     conn.close()
@@ -232,6 +236,7 @@ def test_planned_shutdown_and_shift_change_guards() -> None:
         WarehouseBuildConfig(
             as_of_cutoff="2026-04-30 23:59:59",
             targets_path=TARGETS_FIXTURE,
+            classification_scenario="three_rural_assumed_only",
             timestamps_normalized_verified=False,
         ),
     )
@@ -259,6 +264,7 @@ def test_planned_shutdown_and_shift_change_guards() -> None:
         WarehouseBuildConfig(
             as_of_cutoff="2026-04-30 23:59:59",
             targets_path=TARGETS_FIXTURE,
+            classification_scenario="three_rural_assumed_only",
             planned_shutdown_df=ps_df,
             timestamps_normalized_verified=True,
         ),
@@ -301,6 +307,7 @@ def test_feeder_event_clustering_boundaries_and_80_pct_restoration() -> None:
         WarehouseBuildConfig(
             as_of_cutoff="2026-06-30 23:59:59",
             targets_path=TARGETS_FIXTURE,
+            classification_scenario="three_rural_assumed_only",
             timestamps_normalized_verified=True,
         ),
     )
@@ -348,6 +355,7 @@ def test_file_db_rebuild_cutoff_isolation_and_duplicate_key_guard(tmp_path: Path
         config=WarehouseBuildConfig(
             as_of_cutoff="2026-04-30 23:59:59",
             targets_path=TARGETS_FIXTURE,
+            classification_scenario="three_rural_assumed_only",
             timestamps_normalized_verified=True,
         ),
         db_path=db_file,
@@ -523,3 +531,250 @@ def test_sql_directory_has_one_ddl_file_per_table_and_cli_builds_warehouse(tmp_p
     }
     assert expected_tables.issubset({name for name, typ in objs if typ == "BASE TABLE"})
     assert expected_views.issubset({name for name, typ in objs if typ == "VIEW"})
+
+
+def test_r19_classification_scenarios_provenance_ag_override_and_parity() -> None:
+    """Verify strict confirmed_only, 3-rural assumption, Scenario A, and Scenario B provenance & parity."""
+    from metrics import compute_docket_kpis, compute_urban_rural_comparison
+    from pipeline.warehouse import (
+        SCENARIO_A_RURAL_SUBDIVISIONS,
+        SCENARIO_A_URBAN_SUBDIVISIONS,
+        SCENARIO_B_URBAN_SUBDIVISIONS,
+    )
+
+    assert len(ASSUMED_RURAL_SUBDIVISIONS) == 3
+    assert len(SCENARIO_A_RURAL_SUBDIVISIONS) == 6
+    assert len(SCENARIO_A_URBAN_SUBDIVISIONS) == 8
+    assert len(SCENARIO_B_URBAN_SUBDIVISIONS) == 11
+
+    conn = duckdb.connect(":memory:")
+    rows = [
+        _row("R-BUT", "2026-04-01 09:00:00", "2026-04-01 19:00:00", subdivision="BUTIBORI", feeder="F-BUT-1", row_num=1),
+        _row("R-KAT-RES", "2026-04-02 09:00:00", "2026-04-02 19:00:00", subdivision="KATOL", feeder="F-KAT-1", row_num=2),
+        _row("R-SAO-RES", "2026-04-03 09:00:00", "2026-04-03 19:00:00", subdivision="SAONER", feeder="F-SAO-1", row_num=3),
+        _row("R-UMR-RES", "2026-04-04 09:00:00", "2026-04-04 19:00:00", subdivision="UMRED", feeder="F-UMR-1", row_num=4),
+        _row("R-KAT-AG", "2026-04-05 09:00:00", "2026-04-05 19:00:00", subdivision="KATOL", cons_cat="AG", feeder="F-KAT-2", row_num=5),
+        _row("R-DHA-RES", "2026-04-06 09:00:00", "2026-04-06 19:00:00", subdivision="DHARAMPETH", feeder="F-DHA-1", row_num=6),
+        _row("R-UNAL", "2026-04-07 09:00:00", "2026-04-07 19:00:00", subdivision="UNALLOCATED", feeder="UNKNOWN", row_num=7),
+        _row("R-UNK", "2026-04-08 09:00:00", "2026-04-08 19:00:00", subdivision="NEW_UNKNOWN_DIV", feeder="F-UNK-1", row_num=8),
+    ]
+    _create_upstream_fct_dockets(conn, rows)
+
+    # 1. Strict confirmed_only baseline: all 14 unconfirmed subdivisions stay OPEN;
+    # only R-KAT-AG (AG_OVERRIDE_RURAL) evaluates cleanly and 7 remain unknown.
+    res_base = build_warehouse_on_connection(
+        conn,
+        WarehouseBuildConfig(
+            as_of_cutoff="2026-04-30 23:59:59",
+            targets_path=TARGETS_FIXTURE,
+            classification_scenario="confirmed_only",
+            timestamps_normalized_verified=True,
+        ),
+    )
+    assert res_base.evaluated_dockets == 1
+    assert res_base.unknown_eligibility_dockets == 7
+    dim_base = conn.execute(
+        "SELECT subdivision_key, area_class, class_status, source_reference FROM dim_subdivision"
+    ).fetchdf().set_index("subdivision_key")
+    assert (dim_base.loc["BUTIBORI", "area_class"], dim_base.loc["BUTIBORI", "class_status"]) == ("OPEN", "OPEN")
+    assert "Client reply" not in " ".join(dim_base["source_reference"].tolist())
+    assert int((dim_base["class_status"] == "CONFIRMED").sum()) == 0
+    cfg_base = conn.execute(
+        "SELECT config_value, rule_status FROM ops_rule_config WHERE config_key = 'r19_classification_scenario'"
+    ).fetchone()
+    assert cfg_base == ("confirmed_only", "CONFIRMED")
+
+    # 2. Explicit 3-rural team assumption (`three_rural_assumed_only`): BUTIBORI/HINGNA/KAMPTEE are RURAL (ASSUMED),
+    # remaining 11 stay OPEN -> R-BUT + R-KAT-AG evaluate (2 evaluated, 6 unknown).
+    res_3r = build_warehouse_on_connection(
+        conn,
+        WarehouseBuildConfig(
+            as_of_cutoff="2026-04-30 23:59:59",
+            targets_path=TARGETS_FIXTURE,
+            classification_scenario="three_rural_assumed_only",
+            timestamps_normalized_verified=True,
+        ),
+    )
+    assert res_3r.evaluated_dockets == 2
+    assert res_3r.unknown_eligibility_dockets == 6
+    dim_3r = conn.execute(
+        "SELECT subdivision_key, area_class, class_status, source_reference FROM dim_subdivision"
+    ).fetchdf().set_index("subdivision_key")
+    for r_sub in ASSUMED_RURAL_SUBDIVISIONS:
+        assert (dim_3r.loc[r_sub, "area_class"], dim_3r.loc[r_sub, "class_status"]) == ("RURAL", "ASSUMED")
+        assert "Client reply" not in str(dim_3r.loc[r_sub, "source_reference"])
+    assert (dim_3r.loc["KATOL", "area_class"], dim_3r.loc["KATOL", "class_status"]) == ("OPEN", "OPEN")
+    facts_3r = conn.execute(
+        "SELECT docket_no, area_class_source FROM fct_dockets_enriched"
+    ).fetchdf().set_index("docket_no")
+    assert facts_3r.loc["R-BUT", "area_class_source"] == "SUBDIVISION_ASSUMED"
+    assert facts_3r.loc["R-KAT-AG", "area_class_source"] == "AG_OVERRIDE_RURAL"
+    assert facts_3r.loc["R-KAT-RES", "area_class_source"] == "SUBDIVISION_OPEN"
+    cfg_3r = conn.execute(
+        "SELECT config_value, rule_status FROM ops_rule_config WHERE config_key = 'r19_classification_scenario'"
+    ).fetchone()
+    assert cfg_3r == ("three_rural_assumed_only", "PROVISIONAL")
+
+    # 3. Scenario A (6 rural / 8 urban): ALL classified subdivisions carry ASSUMED / SUBDIVISION_ASSUMED,
+    # UNALLOCATED & NEW_UNKNOWN_DIV stay OPEN/UNALLOCATED.
+    res_a = build_warehouse_on_connection(
+        conn,
+        WarehouseBuildConfig(
+            as_of_cutoff="2026-04-30 23:59:59",
+            targets_path=TARGETS_FIXTURE,
+            classification_scenario="scenario_a_six_rural",
+            timestamps_normalized_verified=True,
+        ),
+    )
+    assert res_a.evaluated_dockets == 6
+    assert res_a.unknown_eligibility_dockets == 2
+
+    dim_a = conn.execute("SELECT subdivision_key, area_class, class_status, source_reference FROM dim_subdivision").fetchdf().set_index("subdivision_key")
+    assert (dim_a.loc["BUTIBORI", "area_class"], dim_a.loc["BUTIBORI", "class_status"]) == ("RURAL", "ASSUMED")
+    assert (dim_a.loc["KATOL", "area_class"], dim_a.loc["KATOL", "class_status"]) == ("RURAL", "ASSUMED")
+    assert (dim_a.loc["SAONER", "area_class"], dim_a.loc["SAONER", "class_status"]) == ("RURAL", "ASSUMED")
+    assert (dim_a.loc["UMRED", "area_class"], dim_a.loc["UMRED", "class_status"]) == ("RURAL", "ASSUMED")
+    assert (dim_a.loc["DHARAMPETH", "area_class"], dim_a.loc["DHARAMPETH", "class_status"]) == ("URBAN", "ASSUMED")
+    assert (dim_a.loc["UNALLOCATED", "area_class"], dim_a.loc["UNALLOCATED", "class_status"]) == ("UNALLOCATED", "UNALLOCATED")
+    assert (dim_a.loc["NEW_UNKNOWN_DIV", "area_class"], dim_a.loc["NEW_UNKNOWN_DIV", "class_status"]) == ("OPEN", "OPEN")
+    assert "Client reply" not in " ".join(dim_a["source_reference"].tolist())
+    assert int((dim_a["class_status"] == "CONFIRMED").sum()) == 0
+
+    facts_a = conn.execute(
+        "SELECT docket_no, effective_area_class, area_class_source, is_within_standard FROM fct_dockets_enriched"
+    ).fetchdf().set_index("docket_no")
+    assert facts_a.loc["R-BUT", "area_class_source"] == "SUBDIVISION_ASSUMED"
+    assert facts_a.loc["R-KAT-RES", "area_class_source"] == "SUBDIVISION_ASSUMED"
+    assert bool(facts_a.loc["R-KAT-RES", "is_within_standard"]) is True
+    assert facts_a.loc["R-KAT-AG", "area_class_source"] == "AG_OVERRIDE_RURAL"
+    assert bool(facts_a.loc["R-DHA-RES", "is_within_standard"]) is False
+
+    cfg_a = conn.execute(
+        "SELECT config_value, rule_status FROM ops_rule_config WHERE config_key = 'r19_classification_scenario'"
+    ).fetchone()
+    assert cfg_a == ("scenario_a_six_rural", "PROVISIONAL")
+
+    kpis_a = compute_docket_kpis(conn)
+    assert kpis_a["evaluated_closed_count"] == 6
+    assert kpis_a["within_std_count"] == 5  # R-BUT + R-KAT-RES + R-SAO-RES + R-UMR-RES + R-KAT-AG
+    assert kpis_a["late_count"] == 1  # R-DHA-RES
+    area_a = compute_urban_rural_comparison(conn).set_index("effective_area_class")
+    assert int(area_a.loc["RURAL", "within_std_count"]) == 5
+    assert int(area_a.loc["URBAN", "late_count"]) == 1
+
+    # 4. Scenario B (3 rural / 11 urban): KATOL/SAONER/UMRED RES flip to URBAN (4h -> 10h late),
+    # while R-KAT-AG stays RURAL (24h -> 10h within std)!
+    res_b = build_warehouse_on_connection(
+        conn,
+        WarehouseBuildConfig(
+            as_of_cutoff="2026-04-30 23:59:59",
+            targets_path=TARGETS_FIXTURE,
+            classification_scenario="scenario_b_three_rural",
+            timestamps_normalized_verified=True,
+        ),
+    )
+    assert res_b.evaluated_dockets == 6
+    kpis_b = compute_docket_kpis(conn)
+    assert kpis_b["within_std_count"] == 2  # R-BUT + R-KAT-AG only!
+    assert kpis_b["late_count"] == 4  # R-KAT-RES, R-SAO-RES, R-UMR-RES, R-DHA-RES
+
+    facts_b = conn.execute(
+        "SELECT docket_no, effective_area_class, area_class_source, allowed_hours, is_within_standard FROM fct_dockets_enriched"
+    ).fetchdf().set_index("docket_no")
+    assert facts_b.loc["R-BUT", "area_class_source"] == "SUBDIVISION_ASSUMED"
+    assert facts_b.loc["R-KAT-AG", "effective_area_class"] == "RURAL"
+    assert facts_b.loc["R-KAT-AG", "area_class_source"] == "AG_OVERRIDE_RURAL"
+    assert bool(facts_b.loc["R-KAT-AG", "is_within_standard"]) is True
+    assert facts_b.loc["R-KAT-RES", "effective_area_class"] == "URBAN"
+    assert float(facts_b.loc["R-KAT-RES", "allowed_hours"]) == 4.0
+
+    # 4. Guard invalid scenario and UNALLOCATED override
+    with pytest.raises(WarehouseContractError, match="Unsupported R19 classification_scenario"):
+        build_warehouse_on_connection(
+            conn,
+            WarehouseBuildConfig(
+                as_of_cutoff="2026-04-30 23:59:59",
+                targets_path=TARGETS_FIXTURE,
+                classification_scenario="invalid_scenario",  # type: ignore[arg-type]
+            ),
+        )
+    with pytest.raises(WarehouseContractError, match="UNALLOCATED"):
+        build_warehouse_on_connection(
+            conn,
+            WarehouseBuildConfig(
+                as_of_cutoff="2026-04-30 23:59:59",
+                targets_path=TARGETS_FIXTURE,
+                subdivision_overrides={"UNALLOCATED": "RURAL"},
+            ),
+        )
+    conn.close()
+
+
+def test_r19_scenario_month_end_freeze_and_cli_flag(tmp_path: Path) -> None:
+    """Verify April SoP invariance under identical scenario configs and CLI --classification-scenario."""
+    import shutil
+    import subprocess
+    import sys
+
+    apr_db = tmp_path / "apr.duckdb"
+    oct_db = tmp_path / "oct.duckdb"
+
+    with duckdb.connect(str(apr_db)) as c1:
+        _create_upstream_fct_dockets(
+            c1,
+            [
+                _row("FRZ-1", "2026-04-15 10:00:00", "2026-07-02 10:00:00", subdivision="KATOL", feeder="F-KAT-1", row_num=1),
+                _row("FRZ-2", "2026-04-16 10:00:00", "2026-04-16 15:00:00", subdivision="KATOL", feeder="F-KAT-2", row_num=2),
+            ],
+        )
+    shutil.copy2(apr_db, oct_db)
+
+    p1 = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pipeline.warehouse",
+            "--db",
+            str(apr_db),
+            "--cutoff",
+            "2026-04-30 23:59:59",
+            "--targets",
+            str(TARGETS_FIXTURE),
+            "--classification-scenario",
+            "scenario_a_six_rural",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert p1.returncode == 0, p1.stderr
+    assert "scenario=scenario_a_six_rural" in p1.stdout
+
+    p2 = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pipeline.warehouse",
+            "--db",
+            str(oct_db),
+            "--cutoff",
+            "2026-10-31 23:59:59",
+            "--targets",
+            str(TARGETS_FIXTURE),
+            "--classification-scenario",
+            "scenario_a_six_rural",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert p2.returncode == 0, p2.stderr
+
+    with duckdb.connect(str(apr_db), read_only=True) as ca, duckdb.connect(str(oct_db), read_only=True) as co:
+        sop_a = ca.execute(
+            "SELECT * FROM vw_sop_monthly_statement WHERE logged_year_month = '2026-04' ORDER BY nature_canonical"
+        ).fetchdf()
+        sop_o = co.execute(
+            "SELECT * FROM vw_sop_monthly_statement WHERE logged_year_month = '2026-04' ORDER BY nature_canonical"
+        ).fetchdf()
+        pd.testing.assert_frame_equal(sop_a, sop_o)

@@ -10,9 +10,11 @@
 --   - _wh_build_params (as_of_cutoff_ts, timestamps_normalized_verified,
 --     planned_shutdown_loaded)
 -- Assumptions & Provisional Rules:
---   - Agricultural consumers (CONS_CAT='AG') always receive RURAL SLA (PR #5).
---   - Unconfirmed subdivisions remain 'OPEN' with allowed_hours = NULL and
---     sla_evaluation_status = 'UNKNOWN_AREA_CLASS' (never guessed URBAN/RURAL).
+--   - Agricultural consumers (CONS_CAT='AG') receive RURAL SLA (`AG_OVERRIDE_RURAL`;
+--     preserved pending separate client provenance confirmation).
+--   - Unconfirmed subdivisions under `confirmed_only` remain 'OPEN' with
+--     allowed_hours = NULL and sla_evaluation_status = 'UNKNOWN_AREA_CLASS'
+--     (team/mentor assumptions carry area_class_source = 'SUBDIVISION_ASSUMED').
 --   - When planned_shutdown_loaded = FALSE, is_planned_shutdown stays NULL and
 --     evaluated closed rows carry 'EVALUATED_PROVISIONAL_SHUTDOWN_UNCHECKED'.
 --   - Shift-change batch-closing flags (00:00, 08:00, 16:00) evaluate to NULL
@@ -67,6 +69,7 @@ base AS (
         CASE
             WHEN d.cons_cat = 'AG' THEN 'AG_OVERRIDE_RURAL'
             WHEN s.class_status = 'CONFIRMED' THEN 'SUBDIVISION_CONFIRMED'
+            WHEN s.class_status = 'ASSUMED' THEN 'SUBDIVISION_ASSUMED'
             WHEN s.area_class = 'UNALLOCATED' THEN 'UNALLOCATED'
             ELSE 'SUBDIVISION_OPEN'
         END AS area_class_source,
