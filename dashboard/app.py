@@ -10,14 +10,17 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.append(str(ROOT))
-from dashboard.database import ensure_synthetic_database  # noqa: E402
+from dashboard.database import (  # noqa: E402
+    ensure_synthetic_database,
+    is_trusted_database,
+)
 from metrics import (  # noqa: E402
     QueryFilter,
     compute_daily_backlog_trend,
     compute_docket_kpis,
     compute_subdivision_ranking,
 )
-from pipeline.synthetic_dev_db import is_verified_synthetic_dev_database  # noqa: E402
+
 
 DEFAULT_DB = ROOT / "data" / "warehouse" / "civicpulse_synthetic_dev.duckdb"
 DB_PATH = Path(os.environ.get("CIVICPULSE_DB", DEFAULT_DB))
@@ -30,12 +33,11 @@ def check_database():
             query = "SELECT COUNT(logged_date_key) FROM fct_dockets_enriched"
             count = conn.execute(query).fetchone()[0]
             if count > 0:
-                # Try every query once, so a missing column or table shows up here.
-                options(conn, "nature_canonical")
-                options(conn, "subdivision_key")
-                compute_docket_kpis(conn)
-                compute_subdivision_ranking(conn)
-                compute_daily_backlog_trend(conn)
+                # LIMIT 0 checks that the columns exist without reading any rows.
+                conn.execute(
+                    "SELECT nature_canonical, subdivision_key "
+                    "FROM fct_dockets_enriched LIMIT 0"
+                )
     except duckdb.Error:
         st.error("The database is invalid or incomplete. Please rebuild it.")
         st.stop()
@@ -64,7 +66,7 @@ if not DB_PATH.exists():
     st.stop()
 
 check_database()
-if not is_verified_synthetic_dev_database(DB_PATH):
+if not is_trusted_database(DB_PATH):
     st.error("Only the verified synthetic database can be shown here.")
     st.stop()
 

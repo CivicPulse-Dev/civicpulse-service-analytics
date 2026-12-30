@@ -3,6 +3,7 @@
 import subprocess
 
 import duckdb
+import  pytest
 
 from dashboard import database
 from test_dashboard import run_app
@@ -41,5 +42,21 @@ def test_non_synthetic_database_is_rejected(tmp_path, monkeypatch):
     assert "synthetic" in app.error[0].value
     assert len(app.metric) == 0
 
-
+@pytest.mark.parametrize(
+    "change",
+    [
+        "UPDATE fct_dockets_enriched SET nature_canonical = 'CHANGED'",
+        "UPDATE agg_daily_docket_position SET opened_count = opened_count + 1",
+        "DROP TABLE _synthetic_dev_metadata",
+    ],
+)
+def test_changed_derived_table_is_rejected(tmp_path, monkeypatch, change):
+    db_path = tmp_path / "changed.duckdb"
+    database.ensure_synthetic_database(db_path)
+    with duckdb.connect(str(db_path)) as conn:
+        conn.execute(change)
+    app = run_app(monkeypatch, db_path)
+    assert not app.exception
+    assert "synthetic" in app.error[0].value
+    assert len(app.metric) == 0
 
