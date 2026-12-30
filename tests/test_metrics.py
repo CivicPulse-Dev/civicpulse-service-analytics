@@ -21,7 +21,7 @@ from metrics.definitions import (
     compute_weekly_docket_position,
 )
 from pipeline.feeder_events import get_feeder_event_rule_config, query_feeder_events
-from pipeline.warehouse import WarehouseBuildConfig, build_warehouse_on_connection
+from pipeline.warehouse import R19ClassificationScenario, WarehouseBuildConfig, build_warehouse_on_connection
 from tests.test_warehouse import _create_upstream_fct_dockets, _row
 
 TARGETS_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "sample_targets_synthetic.csv"
@@ -31,6 +31,7 @@ def _build_fixture_db(
     rows: list[dict[str, object]],
     *,
     as_of_cutoff: str = "2026-10-31 23:59:59",
+    classification_scenario: R19ClassificationScenario = "three_rural_assumed_only",
     subdivision_overrides: dict[str, str] | None = None,
     planned_shutdown_df: pd.DataFrame | None = None,
     timestamps_normalized_verified: bool = True,
@@ -42,6 +43,7 @@ def _build_fixture_db(
         WarehouseBuildConfig(
             as_of_cutoff=as_of_cutoff,
             targets_path=TARGETS_FIXTURE,
+            classification_scenario=classification_scenario,
             subdivision_overrides=subdivision_overrides,
             planned_shutdown_df=planned_shutdown_df,
             timestamps_normalized_verified=timestamps_normalized_verified,
