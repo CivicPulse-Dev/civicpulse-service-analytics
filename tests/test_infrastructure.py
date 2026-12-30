@@ -96,11 +96,13 @@ def test_gitignore_and_dockerignore_protect_confidential_artifacts() -> None:
 
 @pytest.mark.skipif(IN_CONTAINER, reason="Makefile is intentionally excluded from runtime Docker image.")
 def test_makefile_keeps_unimplemented_week2_3_targets_guarded() -> None:
-    """Verify reserved Week 2-3 targets stay disabled rather than claiming false success."""
+    """Verify reserved unimplemented targets stay disabled while AC-04/AC-05 targets invoke real CLIs."""
     makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
-    for target in ("ingest", "validate", "warehouse", "dashboard", "rebuild"):
+    for target in ("ingest", "validate", "warehouse", "dashboard"):
         pattern = rf"(?ms)^{target}:\s*\n\t@?\$\(PYTHON\) -c .*sys\.exit\("
         assert re.search(pattern, makefile_text), f"Target {target!r} must exit nonzero while unimplemented."
+    assert re.search(r"(?ms)^rebuild:\s*\n\t@?\$\(PYTHON\) -m pipeline\.rebuild\b", makefile_text)
+    assert re.search(r"(?ms)^privacy:\s*\n\t@?\$\(PYTHON\) -m pipeline\.privacy\b", makefile_text)
 
 
 @pytest.mark.skipif(
