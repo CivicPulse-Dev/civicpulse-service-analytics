@@ -36,10 +36,12 @@ USED_TABLES = (
 )
 
 
-def table_rows(db_path, table):
-    """Return all rows of one table in a fixed order."""
+def table_contents(db_path, table):
+    """Return one table's column types and its rows in a fixed order."""
     with duckdb.connect(str(db_path), read_only=True) as conn:
-        return conn.execute(f"SELECT * FROM {table} ORDER BY ALL").fetchall()
+        columns = conn.execute(f"DESCRIBE {table}").fetchall()
+        rows = conn.execute(f"SELECT * FROM {table} ORDER BY ALL").fetchall()
+    return columns, rows
 
 
 @lru_cache(maxsize=1)
@@ -49,7 +51,7 @@ def reference_rows():
         path = Path(folder) / "reference.duckdb"
         if not ensure_synthetic_database(path):
             raise RuntimeError("Could not build the reference database.")
-        return {table: table_rows(path, table) for table in USED_TABLES}
+        return {table: table_contents(path, table) for table in USED_TABLES}
 
 
 def is_trusted_database(db_path):
@@ -57,7 +59,10 @@ def is_trusted_database(db_path):
     if not is_verified_synthetic_dev_database(db_path):
         return False
     try:
-        table_rows(db_path, "_synthetic_dev_metadata")  # the marker must exist
-        return all(table_rows(db_path, t) == reference_rows()[t] for t in USED_TABLES)
+        _, marker = table_contents(db_path, "_synthetic_dev_metadata")
+        if len(marker) != 1:  # exactly one synthetic marker row
+            return False
+        expected = reference_rows()
+        return all(table_contents(db_path, t) == expected[t] for t in USED_TABLES)
     except (duckdb.Error, RuntimeError):
         return False

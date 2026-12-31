@@ -26,23 +26,20 @@ DEFAULT_DB = ROOT / "data" / "warehouse" / "civicpulse_synthetic_dev.duckdb"
 DB_PATH = Path(os.environ.get("CIVICPULSE_DB", DEFAULT_DB))
 
 
-def check_database():
-    """Stop with a clear message if the database is unusable or empty."""
+def check_schema():
+    """Check the needed columns exist, without reading any docket data."""
+    needed = {"logged_date_key", "nature_canonical", "subdivision_key"}
+    query = (
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_name = 'fct_dockets_enriched'"
+    )
     try:
         with duckdb.connect(str(DB_PATH), read_only=True) as conn:
-            query = "SELECT COUNT(logged_date_key) FROM fct_dockets_enriched"
-            count = conn.execute(query).fetchone()[0]
-            if count > 0:
-                # LIMIT 0 checks that the columns exist without reading any rows.
-                conn.execute(
-                    "SELECT nature_canonical, subdivision_key "
-                    "FROM fct_dockets_enriched LIMIT 0"
-                )
+            found = {row[0] for row in conn.execute(query).fetchall()}
     except duckdb.Error:
+        found = set()
+    if not needed <= found:
         st.error("The database is invalid or incomplete. Please rebuild it.")
-        st.stop()
-    if count == 0:
-        st.info("The database has no dockets yet.")
         st.stop()
 
 
@@ -65,7 +62,7 @@ if not DB_PATH.exists():
     st.error("No database. Run: python -m pipeline.synthetic_dev_db")
     st.stop()
 
-check_database()
+check_schema()
 if not is_trusted_database(DB_PATH):
     st.error("Only the verified synthetic database can be shown here.")
     st.stop()
