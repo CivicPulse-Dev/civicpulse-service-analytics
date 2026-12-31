@@ -25,6 +25,7 @@
 - [Team Workflow & Responsibilities](team/TEAM_WORKFLOW.md) — Confirmed 3-member role split (`PR #3`), branch/PR rules, viva guide, Team No. 17 review log
 - [Release Roadmap](progress/RELEASE_ROADMAP.md) — Weeks 1–4 milestones (`5 Dec 2026 – 5 Jan 2027`)
 - [Week 1 Verification Report](progress/WEEK_01_VERIFICATION.md) — Local `.venv`, Docker runtime, GitHub CI, and security checks
+- [Week 4 Privacy & Reproducibility Verification](progress/WEEK_04_PRIVACY_REPRODUCIBILITY.md) — `AC-04` (`9/9` passed), `AC-05` isolated rebuild evidence on `main` (`40196db`), and pending PR `#17` gate
 
 ### Governance & Client Handover (`docs/governance/`, `docs/client/`)
 - [Document Control Standard](governance/DOCUMENT_CONTROL.md) — Status lifecycle, CivicPulse Engineering branding, confidentiality rules
