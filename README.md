@@ -64,56 +64,28 @@ This repository supports **two strictly separated workflows**:
 
 ```mermaid
 flowchart TB
-    subgraph PRIV["Authorized Private Local Boundary (Never Committed or Deployed)"]
-        RAW["Raw Monthly Docket CSVs\n(Contains PII: CONSUMER_NAME, CONTACT)"]
-        TARGETS["SLA Targets CSV"]
+    subgraph PRIV["Private authorized environment"]
+        RAW["Client exports"]
+        ING["Ingestion and validation"]
+        PDB["Private Parquet and DuckDB"]
+        INT["Internal analytics and reporting"]
+        RAW --> ING --> PDB --> INT
     end
 
-    subgraph SYN["Public Synthetic Boundary (CI & Local Demo)"]
-        SYNGEN["Synthetic Fixtures & Dev DB Generator\n(tests/fixtures/, pipeline.synthetic_dev_db)"]
+    subgraph SYN["Synthetic demonstration environment"]
+        FIX["Synthetic fixtures"]
+        GEN["Synthetic database generation"]
+        SDB["Separate synthetic warehouse"]
+        DASH["Synthetic dashboard"]
+        FIX --> GEN --> SDB --> DASH
     end
 
-    subgraph PIPE["Data Processing Pipeline (pipeline/)"]
-        ING["Ingestion & SHA-256 Tracking\n(pipeline/ingest.py)"]
-        VAL["Pandera Validation & PII Stripping\n(pipeline/validate.py)"]
-        QUAR["PII-Free Quarantine Parquet\n(data/quarantine/)"]
-        CLEAN["Clean Docket Parquet\n(data/clean/)"]
-    end
+    VER["Privacy and acceptance verification"]
+    HOST["Public hosting - pending"]
 
-    subgraph WH["Analytical Layer (sql/, pipeline/, metrics/)"]
-        DDB["DuckDB Warehouse\n9 Tables, 5 Transformations, 5 Views\n(R19 Scenarios & Feeder Events)"]
-        MET["Centralized Metrics Layer\n(metrics/definitions.py: M-01 to M-09)"]
-    end
-
-    subgraph VER["Verification & Governance"]
-        PRV["AC-04 Privacy Verification\n(pipeline/privacy.py)"]
-        AUD["Read-Only Parity & Freeze Audit\n(pipeline/audit.py)"]
-        REB["AC-05 Single-Command Rebuild\n(pipeline/rebuild.py)"]
-    end
-
-    subgraph UI["Presentation (Synthetic Only for Public Hosting)"]
-        DASH["Streamlit Operations Dashboard\n(dashboard/app.py)"]
-    end
-
-    RAW -. "authorized local mode only" .-> ING
-    TARGETS -. "local SLA config" .-> DDB
-    SYNGEN --> ING
-    SYNGEN --> DDB
-
-    ING --> VAL
-    VAL --> CLEAN
-    VAL --> QUAR
-    CLEAN --> DDB
-    DDB --> MET
-    MET --> DASH
-
-    REB --> ING
-    REB --> DDB
-    REB --> PRV
-    AUD --> DDB
-    PRV --> CLEAN
-    PRV --> QUAR
-    PRV --> DDB
+    PDB -.-> VER
+    SDB -.-> VER
+    DASH --> HOST
 ```
 
 ---
@@ -170,10 +142,16 @@ python -m pip check
   ```bash
   python -m pipeline.synthetic_dev_db
   ```
-- **Run the full single-command synthetic rebuild (`AC-05`)** across ingestion, validation, warehouse build, metrics, and privacy verification:
+- **Run the full single-command synthetic rebuild (`AC-05`)** into isolated, git-ignored output paths (avoids overwriting default shared `data/clean/` or `data/quarantine/` directories):
   ```bash
-  python -m pipeline.rebuild --mode synthetic --overwrite
+  python -m pipeline.rebuild \
+    --mode synthetic \
+    --db data/warehouse/synthetic_rebuild/civicpulse_synthetic.duckdb \
+    --clean-dir data/clean/synthetic_rebuild \
+    --quarantine-dir data/quarantine/synthetic_rebuild \
+    --summary-log logs/synthetic_rebuild_summary.json
   ```
+  *(Pass `--overwrite` only when intentionally replacing previously generated synthetic outputs in those isolated directories.)*
 
 ### 4. Start the Local Streamlit Dashboard (Synthetic Data)
 
@@ -223,9 +201,11 @@ The local Streamlit dashboard ([dashboard/app.py](dashboard/app.py)) consumes ce
 ## 8. Testing & Verification (`main` @ `59c898f`)
 
 Latest post-merge GitHub Actions run — **[CivicPulse CI #76](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/actions/runs/52901443128)** (`Success`):
-- **Host automated suite:** `62 passed, 1 skipped` *(local Windows host runs skip `test_container_runs_non_root_with_clean_app_tree` when Docker daemon is unavailable)*
+- **GitHub Actions host automated suite:** `62 passed, 1 skipped`
 - **Container test suite:** `57 passed, 6 skipped`
 - **Checks covered:** Python `3.11`, `pip check`, `python -m pipeline`, `pytest`, Docker image build, non-root execution, and `.dockerignore` confidential-file exclusions.
+
+*(Separately, local Windows runs skip `test_container_runs_non_root_with_clean_app_tree` when Docker Desktop is not running.)*
 
 Open PR test counts and pre-release simulations are tracked separately in [docs/progress/WEEK_04_PRIVACY_REPRODUCIBILITY.md](docs/progress/WEEK_04_PRIVACY_REPRODUCIBILITY.md) and PR reviews, not counted as current `main` results.
 
