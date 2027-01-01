@@ -18,13 +18,17 @@ def run_app(monkeypatch, db_path):
     return AppTest.from_file(APP).run(timeout=30)
 
 
-def test_empty_table_shows_message(tmp_path, monkeypatch):
+def test_untrusted_empty_table_is_rejected(tmp_path, monkeypatch):
     db_path = tmp_path / "empty.duckdb"
     with duckdb.connect(str(db_path)) as conn:
-        conn.execute("CREATE TABLE fct_dockets_enriched (logged_date_key DATE)")
+        conn.execute(
+            "CREATE TABLE fct_dockets_enriched "
+            "(logged_date_key DATE, nature_canonical VARCHAR, subdivision_key VARCHAR)"
+        )
     app = run_app(monkeypatch, db_path)
     assert not app.exception
-    assert "no dockets" in app.info[0].value
+    assert "synthetic" in app.error[0].value
+    assert len(app.info) == 0
 
 
 def test_missing_table_shows_error(tmp_path, monkeypatch):
