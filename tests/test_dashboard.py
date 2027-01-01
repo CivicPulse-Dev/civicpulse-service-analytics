@@ -98,4 +98,28 @@ def test_filters_with_no_match_do_not_crash(sample_db, monkeypatch):
     assert app.metric[0].value == "0"
 
 
+def shown_values(app):
+    """Return the three headline figures as text."""
+    return [metric.value for metric in app.metric]
 
+
+def test_headline_figures_without_filters(sample_db, monkeypatch):
+    app = run_app(monkeypatch, sample_db)
+    assert shown_values(app) == ["28", "7", "52.0%"]
+
+
+def test_category_and_subdivision_filters(sample_db, monkeypatch):
+    app = run_app(monkeypatch, sample_db)
+    app.sidebar.multiselect[0].select("NO SUPPLY")
+    app.sidebar.multiselect[1].select("HINGNA")
+    app.run(timeout=30)
+    assert not app.exception
+    assert shown_values(app) == ["4", "1", "50.0%"]
+
+
+def test_ranking_lists_lowest_first(sample_db, monkeypatch):
+    app = run_app(monkeypatch, sample_db)
+    table = app.dataframe[0].value
+    assert list(table["Subdivision"][:2]) == ["KAMPTEE", "HINGNA"]
+    percentages = table["Within standard (%)"].dropna()
+    assert percentages.is_monotonic_increasing
