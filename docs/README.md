@@ -25,7 +25,7 @@
 ### Team & Progress (`docs/team/`, `docs/progress/`)
 - [Team Workflow & Responsibilities](team/TEAM_WORKFLOW.md) — Confirmed 3-member role split (`PR #3`), branch/PR rules, viva guide, and external peer-review log (Team No. 17)
 - [Release Roadmap](progress/RELEASE_ROADMAP.md) — Weeks 1–4 milestones (`5 Dec 2026 – 5 Jan 2027`)
-- [Week 4 Privacy & Reproducibility Verification](progress/WEEK_04_PRIVACY_REPRODUCIBILITY.md) — `AC-04` (`9/9` passed, `0` findings on `40196db`), `AC-05` isolated rebuild evidence, and pending PR `#17` gate
+- [Week 4 Privacy & Reproducibility Verification](progress/WEEK_04_PRIVACY_REPRODUCIBILITY.md) — Historical `AC-04` (`9/9` passed on `40196db`), `AC-05` isolated rebuild evidence, and updated PR `#17`/`#18` merge status (`191c129`)
 - [Week 1 Verification Report (Historical)](progress/WEEK_01_VERIFICATION.md) — Historical Week 1 `.venv`, Docker runtime, GitHub CI, and security baseline
 
 ### Governance & Client Handover (`docs/governance/`, `docs/client/`)
@@ -38,8 +38,8 @@
 
 ## 2. Module Documentation
 
-- [Root Project README](../README.md) — Week 4 overview, architecture diagram, quick start, and verification status
-- [Dashboard README](../dashboard/README.md) — Implemented Streamlit dashboard, local startup, and pending PR `#17` deployment gate
+- [Root Project README](../README.md) — Final Phase 1 showcase, architecture diagram, dashboard screenshots, quick start, and `CI #84` status
+- [Dashboard README](../dashboard/README.md) — Implemented fail-closed Streamlit dashboard, automatic cold-start DB setup, and deployment status
 - [Metrics README](../metrics/README.md) — Centralized `M-01`–`M-09` API, denominators, and assumptions
 - [SQL README](../sql/README.md) — One-table-per-file DuckDB schema, transformations, and views
 - [Reports README](../reports/README.md) — Findings-report scope and confidentiality rules

@@ -6,7 +6,7 @@
 - **Verified `main` Commit:** `40196db` (`40196dbe5ea8885d9b9696fc71ed3f6455f8bbcd`)
 - **Owner:** Shailendra Dande (`@imtherealsd`) — Infrastructure, Warehouse, Measures & Integration
 - **Acceptance Scope:** `AC-04` (No personal data outside raw files) and `AC-05` (Single-command clean rebuild)
-- **Status:** **`PASS WITH CONDITIONS`** *(core pipeline privacy & rebuild verified on `main`; public dashboard deployment hardening pending on PR `#17`)*
+- **Status:** **`PASS WITH CONDITIONS`** *(core pipeline privacy & rebuild verified on `main` @ `40196db`; PR `#17` & PR `#18` subsequently merged on `main` @ `191c129` — see Section 5 update; public Streamlit deployment still pending)*
 
 > **Confidentiality Note:** This document contains verification metadata, commands, and aggregate pass/fail outcomes only. No confidential client records, PII, credentials, or local filesystem paths are included.
 
@@ -63,13 +63,17 @@ python -m pipeline.privacy \
 
 The single-command rebuild entrypoint (`pipeline.rebuild`) executes ingestion, validation, quarantine export, DuckDB warehouse build, centralized metrics evaluation, and automated `AC-04` privacy verification atomically without modifying source exports.
 
-### Synthetic Rebuild Command (Public / CI-Safe)
+### Synthetic Rebuild Command (Safe Isolated Paths, Public / CI-Safe)
+
+> **Historical note (`40196db`):** Initial verification used disposable temp directories; for workspace safety, always pass explicit isolated `--db`, `--clean-dir`, `--quarantine-dir`, and `--summary-log` paths without `--overwrite` by default (default clean/quarantine directories resolve to shared workspace folders).
 
 ```bash
 python -m pipeline.rebuild \
   --mode synthetic \
-  --db <isolated-output.duckdb> \
-  --overwrite
+  --db data/warehouse/synthetic_rebuild/civicpulse_synthetic.duckdb \
+  --clean-dir data/clean/synthetic_rebuild \
+  --quarantine-dir data/quarantine/synthetic_rebuild \
+  --summary-log logs/synthetic_rebuild_summary.json
 ```
 
 ### Authorized Isolated Client-Mode Rebuild Pattern
@@ -111,13 +115,10 @@ python -m pipeline.rebuild \
 
 ---
 
-## 5. Pending Gate — Public Deployment Privacy Hardening ([PR #17](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/pull/17))
+## 5. Deployment Privacy Gate Update (Resolved on `main` @ `191c129`)
 
-Public dashboard deployment remains gated on **PR `#17`** (`task/deploy` @ `6f9c740`):
+Historical `40196db` verification evidence in Sections 1–4 above is preserved unchanged. Subsequent integration status:
 
-- **Open Review:** [`REQUEST_CHANGES` review #6559897559](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/pull/17#pullrequestreview-6559897559) requires:
-  1. Verifying synthetic provenance **before** executing dashboard analytical queries in `dashboard/app.py`.
-  2. Extending synthetic-only validation to derived/aggregated tables actually consumed by the dashboard (`fct_dockets_enriched`, `agg_daily_docket_position`, `dim_subdivision`, `dim_category`, and mandatory `_synthetic_dev_metadata`).
-  3. Permanent regression tests covering derived-table contamination, plus explicit documentation of Git-backed Streamlit hosting vs. `.dockerignore` exclusions.
-- **Reference Patch:** A minimal, conflict-free patch addressing these items was shared for author review in [PR #17 comment #8220589550](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/pull/17#issuecomment-8220589550) (verified in isolation on `6f9c740`: `44 passed, 1 skipped`, including `test_derived_table_contamination_is_rejected_before_queries` and `test_tampered_daily_aggregate_is_rejected`).
-- **Stacked Follow-Up:** [PR #18](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/pull/18) (`a10b7e3`, dashboard filter/ranking tests) is [approved](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/pull/18#pullrequestreview-6559917232) and awaits PR `#17` merging before retargeting to `main` for `pull_request` CI.
+- **[PR #17](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/pull/17) (`46597ae` → merged as `2c7d0e6`):** **Merged** ([CI #83](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/actions/runs/53091656183) — `Success`). Implemented automatic first-start synthetic DB creation, `information_schema.columns`-only pre-check, single-row `_synthetic_dev_metadata` validation, `DESCRIBE` column-type + sorted-row comparison against a fresh reference DB across all four dashboard tables, and fail-closed rejection with zero ordinary analytics queries executed on untrusted databases.
+- **[PR #18](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/pull/18) (`a10b7e3` → merged as `191c129`):** **Merged** ([CI #84](https://github.com/CivicPulse-Dev/civicpulse-service-analytics/actions/runs/53092441156) — `Success`; host: `80 passed, 1 skipped`, Docker: `75 passed, 6 skipped`). Added regression tests for unfiltered KPIs, combined filters, and lowest-first subdivision ranking.
+- **Public Deployment Status:** Still **pending** live Git-backed Streamlit Community Cloud provisioning and hosting environment confirmation (`CIVICPULSE_DB` unset, zero client data/secrets). Unmodified Docker cold-start hosting remains unsupported because `.dockerignore` excludes `*.csv` and `tests/`.
