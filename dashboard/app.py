@@ -106,8 +106,11 @@ received.metric("Dockets received", kpis["volume_received"])
 open_now.metric("Still open", kpis["open_pending_count"])
 pct = kpis["pct_within_std_of_received"]
 within.metric("Within standard", "n/a" if pct is None else f"{pct:.1f}%")
-st.caption("The percentage leaves out dockets whose standard is not yet known.")
-
+st.caption(
+    f"Percentage of {kpis['eligible_received_count']} dockets whose standard "
+    f"is known, out of {kpis['volume_received']} received. "
+    "Planned shutdowns are not yet checked."
+)
 st.subheader("Subdivision ranking (lowest within standard first)")
 
 columns = {
@@ -119,6 +122,9 @@ columns = {
     "pct_within_std_of_received": "Within standard (%)",
 }
 table = ranking[list(columns)].rename(columns=columns)
+table["Within standard (%)"] = table["Within standard (%)"].map(
+    lambda value: "n/a" if pd.isna(value) else f"{value:.1f}%"
+)
 st.dataframe(table, hide_index=True)
 
 # The daily table has no row for a quiet day, so add those days as zero.
