@@ -18,13 +18,17 @@ def run_app(monkeypatch, db_path):
     return AppTest.from_file(APP).run(timeout=30)
 
 
-def test_empty_table_shows_message(tmp_path, monkeypatch):
+def test_untrusted_empty_table_is_rejected(tmp_path, monkeypatch):
     db_path = tmp_path / "empty.duckdb"
     with duckdb.connect(str(db_path)) as conn:
-        conn.execute("CREATE TABLE fct_dockets_enriched (logged_date_key DATE)")
+        conn.execute(
+            "CREATE TABLE fct_dockets_enriched "
+            "(logged_date_key DATE, nature_canonical VARCHAR, subdivision_key VARCHAR)"
+        )
     app = run_app(monkeypatch, db_path)
     assert not app.exception
-    assert "no dockets" in app.info[0].value
+    assert "synthetic" in app.error[0].value
+    assert len(app.info) == 0
 
 
 def test_missing_table_shows_error(tmp_path, monkeypatch):
@@ -94,4 +98,28 @@ def test_filters_with_no_match_do_not_crash(sample_db, monkeypatch):
     assert app.metric[0].value == "0"
 
 
+def shown_values(app):
+    """Return the three headline figures as text."""
+    return [metric.value for metric in app.metric]
 
+
+def test_headline_figures_without_filters(sample_db, monkeypatch):
+    app = run_app(monkeypatch, sample_db)
+    assert shown_values(app) == ["28", "7", "52.0%"]
+
+
+def test_category_and_subdivision_filters(sample_db, monkeypatch):
+    app = run_app(monkeypatch, sample_db)
+    app.sidebar.multiselect[0].select("NO SUPPLY")
+    app.sidebar.multiselect[1].select("HINGNA")
+    app.run(timeout=30)
+    assert not app.exception
+    assert shown_values(app) == ["4", "1", "50.0%"]
+
+
+def test_ranking_lists_lowest_first(sample_db, monkeypatch):
+    app = run_app(monkeypatch, sample_db)
+    table = app.dataframe[0].value
+    assert list(table["Subdivision"][:2]) == ["KAMPTEE", "HINGNA"]
+    percentages = table["Within standard (%)"].dropna()
+    assert percentages.is_monotonic_increasing
