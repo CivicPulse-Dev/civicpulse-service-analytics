@@ -121,16 +121,15 @@ def test_ranking_lists_lowest_first(sample_db, monkeypatch):
     app = run_app(monkeypatch, sample_db)
     table = app.dataframe[0].value
     assert list(table["Subdivision"][:2]) == ["KAMPTEE", "HINGNA"]
-    shown = table["Within standard (%)"]
-    percentages = shown[shown != "n/a"].str.rstrip("%").astype(float)
+    percentages = table["Within standard (%)"].dropna()
     assert percentages.is_monotonic_increasing
 
 
-def test_percentages_use_one_decimal_place(sample_db, monkeypatch):
+def test_percentage_column_stays_numeric(sample_db, monkeypatch):
     app = run_app(monkeypatch, sample_db)
-    shown = app.dataframe[0].value["Within standard (%)"]
-    assert shown.iloc[0] == "33.3%"
-    assert "n/a" in list(shown)
+    column = app.dataframe[0].value["Within standard (%)"]
+    assert column.dtype == "float64"
+    assert column.isna().any()
 
 
 def test_caption_states_what_percentage_is_out_of(sample_db, monkeypatch):

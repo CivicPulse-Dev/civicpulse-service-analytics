@@ -122,10 +122,12 @@ columns = {
     "pct_within_std_of_received": "Within standard (%)",
 }
 table = ranking[list(columns)].rename(columns=columns)
-table["Within standard (%)"] = table["Within standard (%)"].map(
-    lambda value: "n/a" if pd.isna(value) else f"{value:.1f}%"
+percent_column = st.column_config.NumberColumn(format="%.1f%%")
+st.dataframe(
+    table,
+    hide_index=True,
+    column_config={"Within standard (%)": percent_column},
 )
-st.dataframe(table, hide_index=True)
 
 # The daily table has no row for a quiet day, so add those days as zero.
 days = pd.date_range(dates[0], dates[1])
