@@ -123,3 +123,23 @@ def test_ranking_lists_lowest_first(sample_db, monkeypatch):
     assert list(table["Subdivision"][:2]) == ["KAMPTEE", "HINGNA"]
     percentages = table["Within standard (%)"].dropna()
     assert percentages.is_monotonic_increasing
+
+
+def test_percentage_column_stays_numeric(sample_db, monkeypatch):
+    app = run_app(monkeypatch, sample_db)
+    column = app.dataframe[0].value["Within standard (%)"]
+    assert column.dtype == "float64"
+    assert column.isna().any()
+
+
+def test_caption_states_what_percentage_is_out_of(sample_db, monkeypatch):
+    app = run_app(monkeypatch, sample_db)
+    assert "25 dockets" in app.caption[0].value
+    assert "28 received" in app.caption[0].value
+
+
+
+
+
+
+
